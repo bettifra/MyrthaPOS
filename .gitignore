@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+portable/
+Dati/
+Template/
+Schede_lavorazione/
+POS_generati/
+01_Template/
+02_Schede_lavorazione/
+03_POS_generati/
+*.xlsm
+*.xlsx
+*.docx

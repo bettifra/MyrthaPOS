@@ -1,0 +1,27 @@
+MYRTHA POS - BETA 0.1 (prova interna, non commerciale)
+
+COMPILAZIONE
+1. Crea una NUOVA repository privata MyrthaPOS, separata da PoolPOS.
+2. Estrai lo ZIP sorgente. Carica i contenuti alla radice: .github, MyrthaPOS, README.md, LEGGIMI.txt, .gitignore (se visibile).
+3. Commit sul branch main. Actions > Compila MyrthaPOS portable > nuova esecuzione (non Re-run di una vecchia).
+4. Apri la compilazione riuscita, Summary > Artifacts > MyrthaPOS-Beta-0.1-portable-win-x64.
+5. Estrai l'intero pacchetto sulla chiavetta. Esegui solo su un computer autorizzato.
+
+PREPARAZIONE LOCALE (NON SU GITHUB)
+- Microsoft Word desktop deve essere gia installato e funzionante. Excel non serve per importare o generare.
+- Copia POS_Modello.docx dentro Template.
+- Copia tutte le schede DOCX originali dentro Schede_lavorazione. Mantieni i nomi originali.
+- Avvia MyrthaPOS.exe e premi Importa Excel. Seleziona il tuo Generatore_POS.xlsm originale (o una copia autorizzata).
+- L'importazione legge tutti gli otto fogli senza eseguire le macro, senza modificare il file.
+- I dati vengono salvati in Dati/archivio.json, anche durante la compilazione; il backup del precedente archivio viene creato quando si importa un nuovo Excel.
+- Verifica le selezioni, soprattutto numero di subappaltatori (0-4), dati cantiere, lavoratori e sostanze.
+- In Schede, il nome esatto del DOCX e l'ordine determinano l'inserimento. Si possono aggiungere righe e scegliere il file con doppio clic nella colonna Nome file Word.
+- Controlla file verifica la presenza del modello e delle schede selezionate.
+- Genera POS Word crea un DOCX nella cartella POS_generati. Il modello non viene sovrascritto.
+
+Compatibilita: sono riconosciute anche le cartelle 01_Template, 02_Schede_lavorazione, 03_POS_generati, quando non esistono le corrispondenti cartelle senza numero. Preferire le cartelle senza numero gia incluse nel pacchetto. Non rinominare i file DOCX senza aggiornare Schede.
+
+COLLAUDO
+Questa beta non e stata compilata o eseguita in Windows dall'autore del pacchetto. GitHub verifica la compilazione, ma non collauda Word COM. Confrontare con il risultato della macro originale su uno stesso cantiere (dati identici), iniziando con una sola scheda. Verificare tabelle subappaltatori, lavoratori, prodotti chimici, elenchi, titoli, immagini, sommario e paginazione. Provare 0/1/2/4 subappaltatori e piu schede in ordine. Il contenuto e la conformita del POS restano da verificare dall'impresa.
+
+Il modello originale contiene elementi fissi (ad esempio revisione 01, dati e descrizioni di cantiere, firme). Questa beta replica la logica della macro, non li modifica automaticamente. Conserva inoltre il prefisso 21.x delle schede come nel VBA; da verificare rispetto alla numerazione definitiva. Non distribuire dati personali, modelli o codice proprietario senza autorizzazione. Usare un supporto protetto e fare backup.
