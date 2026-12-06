@@ -7,8 +7,9 @@ namespace MyrthaPOS;
 internal sealed class PosData
 {
     public Dictionary<string,string> Fields {get;set;} = new(StringComparer.OrdinalIgnoreCase);
+    public const int MaxSubs=9;
     public int SubCount {get;set;}
-    public string[] Subs {get;set;} = new string[4];
+    public string[] Subs {get;set;} = new string[MaxSubs];
     public List<string[]> Workers {get;set;} = new();
     public List<string[]> Chemicals {get;set;} = new();
     public List<string[]> Jobs {get;set;} = new();
@@ -53,7 +54,7 @@ internal static class ExcelImport
         string Get(Dictionary<string,string> d,string cell)=>d.TryGetValue(cell,out var v)?v:"";
         List<string[]> Rows(string name,int columns,int required=0){var d=ReadSheet(name);var max=d.Keys.Select(k=>int.TryParse(new string(k.Where(char.IsDigit).ToArray()),out int n)?n:0).DefaultIfEmpty(1).Max();if(max>100000)throw new InvalidDataException("Foglio troppo esteso: "+name);var result=new List<string[]>();for(int i=2;i<=max;i++){var r=Enumerable.Range(0,columns).Select(j=>Get(d,((char)('A'+j)).ToString()+i)).ToArray();if(!string.IsNullOrWhiteSpace(r[required]))result.Add(r);}return result;}
         var data=PosData.Empty();var site=ReadSheet("Dati_Cantiere");for(int i=2;i<=33;i++){var key=Get(site,"A"+i);if(!PosData.Keys.Contains(key))continue;var v=Get(site,"B"+i);if(new[]{"DATA","I_LAV","F_LAV"}.Contains(key)&&double.TryParse(v,NumberStyles.Float,CultureInfo.InvariantCulture,out double date)&&date>0&&date<2958466)v=DateTime.FromOADate(date).ToString("dd/MM/yyyy");data.Fields[key]=v;}
-        var sub=ReadSheet("Dati_Sub");data.Subs=Enumerable.Range(2,4).Select(i=>Get(sub,"B"+i)).ToArray();data.SubCount=int.TryParse(Get(sub,"B1"),out var n)?Math.Clamp(n,0,4):data.Subs.Count(s=>!string.IsNullOrWhiteSpace(s));
+        var sub=ReadSheet("Dati_Sub");data.Subs=Enumerable.Range(2,4).Select(i=>Get(sub,"B"+i)).Concat(Enumerable.Repeat("",PosData.MaxSubs-4)).ToArray();data.SubCount=int.TryParse(Get(sub,"B1"),out var n)?Math.Clamp(n,0,4):data.Subs.Count(s=>!string.IsNullOrWhiteSpace(s));
         data.Workers=Rows("Dati_Lavoratori",4);data.Chemicals=Rows("Dati_Chimici",4);data.Jobs=Rows("Schede",4,1);data.DT=Rows("Rubrica_DT",3);data.CC=Rows("Rubrica_CC",3);data.SubDirectory=Rows("Rubrica_SUB",10);
         foreach(var w in data.Workers)if(!PosData.Yes(w[2]))w[3]="0";
         data.Lookup();return data;
