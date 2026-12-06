@@ -1,0 +1,30 @@
+name: Compila MyrthaPOS portable
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compila e pubblica
+        run: dotnet publish MyrthaPOS/MyrthaPOS.csproj -c Release -r win-x64 --self-contained true -o portable
+      - name: Prepara cartelle
+        shell: pwsh
+        run: |
+          foreach ($dir in @('Template','Schede_lavorazione','POS_generati','Dati')) {
+            New-Item -ItemType Directory -Path "portable/$dir" -Force | Out-Null
+            Set-Content -Path "portable/$dir/LEGGIMI.txt" -Value 'Cartella locale del programma; non caricare dati aziendali su GitHub.'
+          }
+          Copy-Item LEGGIMI.txt portable/LEGGIMI.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyrthaPOS-Beta-0.1-portable-win-x64
+          path: portable/
+          if-no-files-found: error
