@@ -1,4 +1,4 @@
-# Myrtha POS — Beta 0.2
+# Myrtha POS — Beta 0.3
 
 Progetto separato da PoolPOS: porting del generatore Excel interno su applicazione Windows portable C#/.NET 10, Windows Forms. Riproduce gli otto fogli originali e usa Microsoft Word desktop attraverso COM, come il VBA originale. Non richiede Excel durante l'utilizzo.
 
@@ -11,4 +11,4 @@ I sorgenti non contengono il workbook, i modelli o le schede aziendali. Copiarli
 
 Stato: codice non compilato in questo ambiente; motore COM da verificare in Word desktop. Non usare il risultato come POS definitivo senza verifica.
 
-Novita 0.2: interfaccia piu leggibile, tab distanziati con titoli senza underscore, righe anagrafica piu alte, controllo automatico dei documenti durante Genera POS Word. Model.cs e WordEngine.cs invariati.
+Novita 0.3: riquadri e pulsanti arrotondati, navigazione con larghezza misurata e ritorno a capo, footer fisso, cinque sezioni anagrafica, griglie senza intestazione di riga, maiuscole per sostanza e produttore, selezione dinamica da 0 a 9 subappaltatori. WordEngine: verifica del numero e delle selezioni, composizione gia dinamica. L'importazione dal vecchio Excel mantiene i quattro slot originali. Menu contestuale per eliminare righe.
