@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.Message,"Myrtha POS",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.5 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
@@ -54,7 +54,7 @@ internal sealed class MainForm:Form
         var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{Dock=DockStyle.Fill,Text="MyrthaPOS | Generatore di POS",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.5",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.5 - FIX 1",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(version,1,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10,8,10,4),WrapContents=true,AutoScroll=false,Margin=Padding.Empty,BackColor=Color.FromArgb(232,240,243)};shell.Controls.Add(bar,0,1);
         AddButton(bar,"Importa Excel",Import,icon:"excel");AddButton(bar,"Azzera dati cantiere",Reset,icon:"erase");AddButton(bar,"Genera POS Word",Generate,true,"word");AddButton(bar,"Apri cartella POS",()=>OpenFolder(layout.Output),icon:"folder");
@@ -66,7 +66,7 @@ internal sealed class MainForm:Form
         shell.Controls.Add(nav,0,2);shell.Controls.Add(rubricNav,0,3);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,4);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.5",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,5);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.5 - FIX 1",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,5);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         int BarHeight(FlowLayoutPanel panel){
             int reserved=panel==rubricNav?0:(int)shell.ColumnStyles[1].Width;
@@ -271,10 +271,11 @@ internal sealed class MainForm:Form
         g.ColumnHeadersDefaultCellStyle.Padding=new Padding(4,5,4,5);g.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.True;
         g.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.EnableResizing;
         g.ColumnHeadersHeight=Math.Max(56,g.ColumnHeadersDefaultCellStyle.Font.Height*2+12);
-        g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+        // Modalita di ridimensionamento gia utilizzata nella Beta 0.4.
+        g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
         g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(246,249,250);g.DefaultCellStyle.SelectionBackColor=Color.FromArgb(220,237,245);g.DefaultCellStyle.SelectionForeColor=Navy;
         for(int i=0;i<columns.Length;i++){DataGridViewColumn c=checks.Contains(i)?new DataGridViewCheckBoxColumn{ThreeState=false}:new DataGridViewTextBoxColumn();c.Name="c"+i;c.HeaderText=columns[i];c.FillWeight=checks.Contains(i)?50:100;if(checks.Contains(i))c.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;if(job&&i==1)c.FillWeight=170;if(job&&i==2)c.FillWeight=50;if(name=="Rubrica_SUB")c.MinimumWidth=95;g.Columns.Add(c);}var frame=new RoundedPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};frame.Controls.Add(g);p.Controls.Add(frame);frame.BringToFront();grids[name]=g;
-        g.CurrentCellDirtyStateChanged+=(s,e)=>{if(g.IsCurrentCellDirty&&g.CurrentCell is DataGridViewCheckBoxCell)g.CommitEdit(DataGridViewDataErrorContexts.Commit);};g.CellValueChanged+=(s,e)=>{if(!loading&&name=="Dati_Lavoratori"&&e.RowIndex>=0&&e.ColumnIndex>=2){var row=g.Rows[e.RowIndex];if(!PosData.Yes(Convert.ToString(row.Cells[2].Value))){if(row.Cells[3].Value is true)row.Cells[3].Value=false;}}MarkGrid(name);};g.RowsAdded+=(s,e)=>MarkGrid(name);g.RowsRemoved+=(s,e)=>MarkGrid(name);g.DataError+=(s,e)=>{e.ThrowException=false;};
+        g.CurrentCellDirtyStateChanged+=(s,e)=>{if(g.IsCurrentCellDirty&&g.CurrentCell is DataGridViewCheckBoxCell)g.CommitEdit(DataGridViewDataErrorContexts.Commit);};g.CellValueChanged+=(s,e)=>{if(!loading&&name=="Dati_Lavoratori"&&e.RowIndex>=0&&e.RowIndex<g.Rows.Count&&e.ColumnIndex>=2){var row=g.Rows[e.RowIndex];if(!PosData.Yes(Convert.ToString(row.Cells[2].Value))){if(row.Cells[3].Value is true)row.Cells[3].Value=false;}}MarkGrid(name);};g.RowsAdded+=(s,e)=>MarkGrid(name);g.RowsRemoved+=(s,e)=>MarkGrid(name);g.DataError+=(s,e)=>{e.ThrowException=false;};
         var menu=new ContextMenuStrip();menu.Items.Add("Elimina riga",null,(s,e)=>{if(g.CurrentRow is {IsNewRow:false} row&&MessageBox.Show("Eliminare la riga selezionata?","Elimina riga",MessageBoxButtons.YesNo)==DialogResult.Yes)g.Rows.Remove(row);});g.ContextMenuStrip=menu;
         g.CellMouseDown+=(s,e)=>{if(e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)g.CurrentCell=g.Rows[e.RowIndex].Cells[e.ColumnIndex];};
         if(name=="Dati_Chimici"){
@@ -287,7 +288,7 @@ internal sealed class MainForm:Form
     void EnableSubs(){if(subTable==null||subCard==null)return;subTable.SuspendLayout();for(int i=0;i<PosData.MaxSubs;i++){bool visible=i<SubCount;subTable.RowStyles[i+1].Height=visible?subRowHeight:0;subs[i].Visible=visible;subLabels[i].Visible=visible;}subCard.Height=subRowHeight*(SubCount+1)+46+30;subTable.ResumeLayout(true);}
     void Mark(){if(!loading){dirty=true;lastEdit=Environment.TickCount64;status.Text="Modifiche da salvare…";}}
     void MarkGrid(string name){if(!loading&&IsRubric(name))changedRubrics.Add(name);Mark();}
-    void LoadGrid(string name,List<string[]> rows){var g=grids[name];g.SuspendLayout();var sizing=g.AutoSizeRowsMode;try{g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;g.Rows.Clear();foreach(var row in rows){object[] values=Enumerable.Range(0,g.Columns.Count).Select(i=>g.Columns[i] is DataGridViewCheckBoxColumn?(object)PosData.Yes(PosData.Cell(row,i)):(name=="Dati_Chimici"&&i<2?PosData.Cell(row,i).ToUpperInvariant():PosData.Cell(row,i))).ToArray();g.Rows.Add(values);}}finally{g.AutoSizeRowsMode=sizing;g.ResumeLayout(true);}}
+    void LoadGrid(string name,List<string[]> rows){var g=grids[name];g.Rows.Clear();foreach(var row in rows){object[] values=Enumerable.Range(0,g.Columns.Count).Select(i=>g.Columns[i] is DataGridViewCheckBoxColumn?(object)PosData.Yes(PosData.Cell(row,i)):(name=="Dati_Chimici"&&i<2?PosData.Cell(row,i).ToUpperInvariant():PosData.Cell(row,i))).ToArray();g.Rows.Add(values);}}
     void Choices(ComboBox cb,IEnumerable<string> names){
         var options=names.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if(cb.Items.Cast<object>().Select(x=>Convert.ToString(x)??"").SequenceEqual(options,StringComparer.Ordinal))return;
