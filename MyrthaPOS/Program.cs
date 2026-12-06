@@ -12,7 +12,13 @@ internal sealed class MainForm:Form
 {
     readonly Layout layout=new(AppContext.BaseDirectory); PosData model=PosData.Empty();
     readonly Panel host=new(){Dock=DockStyle.Fill,Margin=Padding.Empty};
-    readonly FlowLayoutPanel nav=new(){Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true,Padding=new Padding(10,4,10,4),Margin=Padding.Empty};
+    readonly FlowLayoutPanel nav=new(){Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false,Padding=new Padding(10,4,10,4),Margin=Padding.Empty};
+    readonly FlowLayoutPanel rubricNav=new(){Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false,Padding=new Padding(10,4,10,4),Margin=Padding.Empty};
+    RoundedButton? rubricButton;
+    bool rubricOpen=false;
+    string lastOperational="Dati_Cantiere";
+    Action? fitBars;
+    static bool IsRubric(string name)=>name.StartsWith("Rubrica_",StringComparison.Ordinal);
     readonly Dictionary<string,Panel> pages=new();
     readonly Dictionary<string,RoundedButton> navButtons=new();
     string active="";
@@ -25,35 +31,67 @@ internal sealed class MainForm:Form
     readonly Label[] subLabels=new Label[PosData.MaxSubs];
     readonly ComboBox count=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=100};
     TableLayoutPanel? subTable; RoundedPanel? subCard;
+    int subRowHeight=58;
     int SubCount=>Math.Max(0,count.SelectedIndex);
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Margin=Padding.Empty};
     readonly System.Windows.Forms.Timer timer=new(){Interval=1200}; bool loading=false; bool dirty=false;
     static readonly Color Navy=Color.FromArgb(20,54,72),Teal=Color.FromArgb(0,125,158),Bg=Color.FromArgb(232,240,243);
-    static readonly string[] Labels={"Nome cantiere","Via / indirizzo","CAP e città","Data POS","Revisione","Direttore tecnico di cantiere","Telefono DT","Email DT","Capocantiere","Telefono CC","Email CC","Committente","RUP / Responsabile lavori","Indirizzo RUP/RL","Telefono RUP/RL","Email RUP/RL","CSP","Partita IVA CSP","Indirizzo CSP","Email CSP","Telefono CSP","CSE","Partita IVA CSE","Indirizzo CSE","Email CSE","Telefono CSE","Importo lavori (€)","Oneri sicurezza (€)","Inizio lavori","Durata presunta (gg)","Fine lavori","Numero massimo lavoratori"};
-    public MainForm(){AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Text="MyrthaPOS | Generatore di POS";MinimumSize=new Size(850,600);Size=new Size(1280,850);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);BackColor=Bg;layout.Ensure();if(File.Exists(layout.State))model=PosData.Load(layout.State);
-        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,BackColor=Bg,Margin=Padding.Empty,Padding=Padding.Empty};
+    static readonly string[] Labels={"Nome cantiere","Via / indirizzo","CAP e città","Data POS","Revisione","Direttore tecnico di cantiere","Telefono DT","Email DT","Capocantiere","Telefono CC","Email CC","Committente","RUP / Resp. Lav.","Indirizzo RUP/RL","Telefono RUP/RL","Email RUP/RL","CSP","Partita IVA CSP","Indirizzo CSP","Email CSP","Telefono CSP","CSE","Partita IVA CSE","Indirizzo CSE","Email CSE","Telefono CSE","Importo lavori (€)","Oneri sicurezza (€)","Inizio lavori","Durata presunta (gg)","Fine lavori","Numero massimo lavoratori"};
+    public MainForm(){// Dimensioni esplicite: evita la doppia riscalatura delle righe annidate.
+        AutoScaleMode=AutoScaleMode.None;Text="MyrthaPOS | Generatore di POS";MinimumSize=new Size(850,600);Size=new Size(1280,850);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);BackColor=Bg;layout.Ensure();if(File.Exists(layout.State))model=PosData.Load(layout.State);
+        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,BackColor=Bg,Margin=Padding.Empty,Padding=Padding.Empty};
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute,64));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,64));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute,58));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute,42));Controls.Add(shell);
-        var header=new Panel{Dock=DockStyle.Fill,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute,66));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,80));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute,76));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
+        shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,46));Controls.Add(shell);
+        var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{Dock=DockStyle.Fill,Text="MyrthaPOS | Generatore di POS",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
-        var version=new Label{Dock=DockStyle.Right,Width=150,Text="BETA 0.3",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight};
-        header.Controls.Add(heading);header.Controls.Add(version);version.BringToFront();shell.Controls.Add(header,0,0);
-        var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10,8,0,0),WrapContents=false,AutoScroll=true,Margin=Padding.Empty,BackColor=Color.FromArgb(232,240,243)};shell.Controls.Add(bar,0,1);
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.4",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        header.Controls.Add(heading,0,0);header.Controls.Add(version,1,0);shell.Controls.Add(header,0,0);
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10,8,10,4),WrapContents=true,AutoScroll=false,Margin=Padding.Empty,BackColor=Color.FromArgb(232,240,243)};shell.Controls.Add(bar,0,1);
         AddButton(bar,"Importa Excel",Import,icon:"excel");AddButton(bar,"Azzera dati cantiere",Reset,icon:"erase");AddButton(bar,"Genera POS Word",Generate,true,"word");AddButton(bar,"Apri cartella POS",()=>OpenFolder(layout.Output),icon:"folder");
-        nav.BackColor=Bg;host.BackColor=Bg;shell.Controls.Add(nav,0,2);shell.Controls.Add(host,0,3);
+        rubricButton=AddButton(bar,"Rubrica",ToggleRubric,icon:"book");
+        nav.BackColor=Bg;rubricNav.BackColor=Color.FromArgb(220,233,238);rubricNav.Visible=false;host.BackColor=Bg;
+        shell.Controls.Add(nav,0,2);shell.Controls.Add(rubricNav,0,3);shell.Controls.Add(host,0,4);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.3",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,4);
-        void FitNav(){int available=Math.Max(1,nav.ClientSize.Width-nav.Padding.Horizontal-20);int rows=1,used=0;foreach(Control b in nav.Controls){int w=b.Width+b.Margin.Horizontal;if(used>0&&used+w>available){rows++;used=0;}used+=w;}float h=nav.Padding.Vertical+rows*(nav.Controls.Count==0?44:nav.Controls[0].Height+nav.Controls[0].Margin.Vertical)+4;if(Math.Abs(shell.RowStyles[2].Height-h)>1)shell.RowStyles[2].Height=h;}
-        nav.SizeChanged+=(s,e)=>FitNav();Shown+=(s,e)=>FitNav();
+        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.4",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,5);
+        bool sizing=false;
+        int BarHeight(FlowLayoutPanel panel){
+            int available=Math.Max(1,shell.ClientSize.Width-panel.Padding.Horizontal-8),used=0,lineHeight=0,total=0;
+            foreach(Control b in panel.Controls){int w=b.Width+b.Margin.Horizontal,h=b.Height+b.Margin.Vertical;
+                if(used>0&&used+w>available){total+=lineHeight;used=0;lineHeight=0;}
+                used+=w;lineHeight=Math.Max(lineHeight,h);
+            }
+            return panel.Padding.Vertical+total+lineHeight+6;
+        }
+        void FitBars(){if(sizing)return;sizing=true;try{
+            shell.SuspendLayout();
+            shell.RowStyles[0].Height=Math.Max(66,heading.Font.Height+20);
+            shell.RowStyles[1].Height=BarHeight(bar);shell.RowStyles[2].Height=BarHeight(nav);
+            shell.RowStyles[3].Height=rubricOpen?BarHeight(rubricNav):0;
+            shell.RowStyles[5].Height=Math.Max(46,Font.Height+20);
+        }finally{shell.ResumeLayout(true);sizing=false;}}
+        fitBars=FitBars;shell.ClientSizeChanged+=(s,e)=>FitBars();Shown+=(s,e)=>FitBars();
         BuildSite();BuildSubs();BuildGrid("Dati_Lavoratori",new[]{"Lavoratore","Mansione","Presente","Addetti emergenze"},new[]{2,3},"Seleziona i lavoratori presenti e gli addetti alle emergenze.");BuildGrid("Dati_Chimici",new[]{"Sostanza","Produttore","Utilizzo","Seleziona"},new[]{3},"Seleziona i prodotti effettivamente utilizzati.");BuildGrid("Schede",new[]{"Seleziona","Nome file Word","Ordine","Titolo scheda"},new[]{0},"Seleziona e ordina le schede. Doppio clic sul nome file per sceglierlo dalla cartella.",true);
         BuildGrid("Rubrica_DT",new[]{"Nome DT","Telefono","Email"},Array.Empty<int>(),"Rubrica dei direttori tecnici di cantiere.");BuildGrid("Rubrica_CC",new[]{"Nome CC","Telefono","Email"},Array.Empty<int>(),"Rubrica dei capicantiere.");BuildGrid("Rubrica_SUB",new[]{"SUB","IND_SUB","CITTA_SUB","T_SUB","E_SUB","IVA_SUB","DL_SUB","RSPP_SUB","MC_SUB","RLS_SUB"},Array.Empty<int>(),"Rubrica subappaltatori.");
-        Populate();ShowPage("Dati_Cantiere");FitNav();timer.Tick+=(s,e)=>{if(dirty&&!grids.Values.Any(g=>g.IsCurrentCellInEditMode))Save(false);};timer.Start();FormClosing+=(s,e)=>{if(!Save(true)){e.Cancel=true;}};
+        Populate();ShowPage("Dati_Cantiere");FitBars();timer.Tick+=(s,e)=>{if(dirty&&!grids.Values.Any(g=>g.IsCurrentCellInEditMode))Save(false);};timer.Start();FormClosing+=(s,e)=>{if(!Save(true)){e.Cancel=true;}};
         status.Text=File.Exists(layout.State)?"Ultimo salvataggio: "+File.GetLastWriteTime(layout.State).ToString("dd/MM/yyyy HH:mm:ss"):"Prima apertura: importa il tuo Generatore_POS.xlsm.";
     }
+    void SetRubricOpen(bool open){
+        rubricOpen=open;rubricNav.Visible=open;
+        if(rubricButton!=null){rubricButton.BackColor=open?Teal:Color.White;rubricButton.ForeColor=open?Color.White:Navy;
+            var previous=rubricButton.Image;rubricButton.Image=ToolbarIcon("book",rubricButton.ForeColor);previous?.Dispose();rubricButton.Invalidate();}
+        fitBars?.Invoke();
+    }
+    void ToggleRubric(){
+        if(rubricOpen){if(IsRubric(active))ShowPage(lastOperational);else SetRubricOpen(false);}
+        else SetRubricOpen(true);
+    }
     void ShowPage(string name){
+        if(IsRubric(name)){if(!rubricOpen)SetRubricOpen(true);}
+        else {lastOperational=name;if(rubricOpen)SetRubricOpen(false);}
         if(active==name)return;
         if(active.Length>0&&!loading){Snapshot();RefreshChoices();Save(false);}
         active=name;
@@ -68,58 +106,80 @@ internal sealed class MainForm:Form
             case "excel":g.DrawRectangle(pen,3,2,14,16);g.DrawLine(pen,3,7,17,7);g.DrawLine(pen,3,12,17,12);g.DrawLine(pen,10,7,10,18);break;
             case "erase":g.DrawPolygon(pen,new[]{new Point(2,12),new Point(10,3),new Point(18,10),new Point(11,17),new Point(7,17)});g.DrawLine(pen,6,8,14,15);g.DrawLine(pen,11,17,19,17);break;
             case "word":g.DrawPolygon(pen,new[]{new Point(4,2),new Point(12,2),new Point(17,7),new Point(17,18),new Point(4,18)});g.DrawLines(pen,new[]{new Point(12,2),new Point(12,7),new Point(17,7)});g.DrawLine(pen,7,11,14,11);g.DrawLine(pen,7,14,14,14);break;
+            case "book":g.DrawRectangle(pen,3,2,14,16);g.DrawLine(pen,7,2,7,18);g.DrawLine(pen,10,7,14,7);g.DrawLine(pen,10,11,14,11);break;
             case "folder":g.DrawLines(pen,new[]{new Point(2,16),new Point(2,4),new Point(8,4),new Point(10,7),new Point(18,7),new Point(18,9)});g.DrawPolygon(pen,new[]{new Point(2,16),new Point(5,9),new Point(19,9),new Point(16,16)});break;
         }return image;
     }
-    void AddButton(FlowLayoutPanel p,string name,Action action,bool primary=false,string icon=""){
-        var b=new RoundedButton{Text=name,AutoSize=false,Height=42,Width=TextRenderer.MeasureText(name,Font).Width+32+(icon.Length>0?24:0),Font=Font,BackColor=primary?Teal:Color.White,ForeColor=primary?Color.White:Navy,Margin=new Padding(4)};
+    RoundedButton AddButton(FlowLayoutPanel p,string name,Action action,bool primary=false,string icon="",int height=60){
+        var b=new RoundedButton{Text=name,AutoSize=false,Height=Math.Max(height,Font.Height+16),Width=TextRenderer.MeasureText(name,Font).Width+40+(icon.Length>0?24:0),Font=Font,BackColor=primary?Teal:Color.White,ForeColor=primary?Color.White:Navy,Margin=new Padding(4)};
         b.FlatAppearance.BorderColor=Color.FromArgb(123,171,188);
         if(icon.Length>0){b.Image=ToolbarIcon(icon,b.ForeColor);b.TextImageRelation=TextImageRelation.ImageBeforeText;b.ImageAlign=ContentAlignment.MiddleLeft;b.TextAlign=ContentAlignment.MiddleCenter;}
-        b.Click+=(s,e)=>{try{action();}catch(Exception ex){Error(ex.Message);}};p.Controls.Add(b);
+        b.Click+=(s,e)=>{try{action();}catch(Exception ex){Error(ex.Message);}};p.Controls.Add(b);return b;
     }
     Panel Page(string name,string help){
         var t=new Panel{Name=name,Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(12,4,12,10),Visible=false};
-        var l=new Label{Text=help,Dock=DockStyle.Top,Height=42,ForeColor=Navy,Font=new Font("Segoe UI",12,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
+        var l=new Label{Text=help,Dock=DockStyle.Top,Height=48,ForeColor=Navy,Font=new Font("Segoe UI",12,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
         t.Controls.Add(l);pages.Add(name,t);host.Controls.Add(t);
-        var f=new Font("Segoe UI",10,FontStyle.Bold);var b=new RoundedButton{Text=TabTitles[name],Font=f,Height=42,Width=TextRenderer.MeasureText(TabTitles[name],f).Width+32,BackColor=Color.White,ForeColor=Navy,Margin=new Padding(3),AccessibleName=TabTitles[name]};
-        b.Click+=(s,e)=>ShowPage(name);navButtons.Add(name,b);nav.Controls.Add(b);return t;
+        var f=new Font("Segoe UI",10,FontStyle.Bold);var b=new RoundedButton{Text=TabTitles[name],Font=f,Height=Math.Max(60,f.Height+26),Width=TextRenderer.MeasureText(TabTitles[name],f).Width+40,BackColor=Color.White,ForeColor=Navy,Margin=new Padding(3),AccessibleName=TabTitles[name]};
+        b.Click+=(s,e)=>ShowPage(name);navButtons.Add(name,b);(IsRubric(name)?rubricNav:nav).Controls.Add(b);return t;
     }
     void BuildSite(){var page=Page("Dati_Cantiere","Anagrafica del cantiere");
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=Bg,Padding=new Padding(2,2,14,10)};
         page.Controls.Add(scroll);scroll.BringToFront();
-        var groups=new[]{("Dati generali del cantiere",0,5),("Direttore tecnico e capocantiere",5,6),("Committente / RUP / CSP",11,10),("Coordinatore per l'esecuzione (CSE)",21,5),("Dati economici e tempi",26,6)};
-        const int rowHeight=44;
+        var groups=new[]{("Dati generali del cantiere",0,5),("Direttore tecnico e capocantiere",5,6),("Committente / RUP",11,5),("Coordinatore per la progettazione/esecuzione (CSP/CSE)",16,10),("Dati economici e tempi",26,6)};
+        using var measureFont=new Font("Segoe UI",11);
+        int rowHeight=Math.Max(58,measureFont.Height+34),titleHeight=Math.Max(44,measureFont.Height+22),sectionExtra=titleHeight+28;
         var stack=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=false,ColumnCount=1,RowCount=groups.Length,BackColor=Bg,Padding=new Padding(0),Margin=Padding.Empty,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
-        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));stack.Height=groups.Sum(x=>x.Item3*rowHeight+64);scroll.Controls.Add(stack);
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));stack.Height=groups.Sum(x=>x.Item3*rowHeight+sectionExtra);scroll.Controls.Add(stack);
         for(int section=0;section<groups.Length;section++){
-            var group=groups[section];int height=group.Item3*rowHeight+64;stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+            var group=groups[section];int height=group.Item3*rowHeight+sectionExtra;stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
             var card=new RoundedPanel{Dock=DockStyle.Fill,Margin=new Padding(3,3,3,10),Padding=new Padding(2),BackColor=Color.White};stack.Controls.Add(card,0,section);
-            var title=new Label{Text=group.Item1,Dock=DockStyle.Top,Height=38,BackColor=Color.FromArgb(220,233,238),ForeColor=Navy,Font=new Font("Segoe UI",11,FontStyle.Bold),Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};card.Controls.Add(title);
-            var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=group.Item3,Padding=new Padding(10,3,10,3),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));card.Controls.Add(table);table.BringToFront();
+            var title=new Label{Text=group.Item1,Dock=DockStyle.Top,Height=titleHeight,BackColor=Color.FromArgb(220,233,238),ForeColor=Navy,Font=new Font("Segoe UI",11,FontStyle.Bold),Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};card.Controls.Add(title);
+            var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=group.Item3,Padding=new Padding(10,5,10,5),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));card.Controls.Add(table);table.BringToFront();
             for(int j=0;j<group.Item3;j++){
                 int i=group.Item2+j;string key=PosData.Keys[i];table.RowStyles.Add(new RowStyle(SizeType.Absolute,rowHeight));
                 var lab=new Label{Text=Labels[i],AutoSize=false,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(6,0,8,0),ForeColor=Navy};Control control;
                 if(key is "NOME_DT" or "NOME_CC"){var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Font=new Font("Segoe UI",11)};cb.TextChanged+=(s,e)=>{Mark();if(!loading)UpdateContact(key.EndsWith("DT")?"DT":"CC");};control=cb;}
                 else{bool readOnly=key is "TEL_DT" or "EMAIL_DT" or "TEL_CC" or "EMAIL_CC";var text=new TextBox{Anchor=AnchorStyles.Left|AnchorStyles.Right,Font=new Font("Segoe UI",11),ReadOnly=readOnly,BackColor=readOnly?Color.FromArgb(237,241,243):Color.White,ForeColor=Navy,BorderStyle=BorderStyle.None};text.TextChanged+=(s,e)=>Mark();control=text;}
                 fields[key]=control;table.Controls.Add(lab,0,j);
-                var fieldFrame=new RoundedPanel{Radius=6,Dock=DockStyle.Fill,Margin=new Padding(4,5,12,5),Padding=new Padding(9,3,9,3),BackColor=control.BackColor,BorderColor=Color.FromArgb(181,197,206)};
-                var center=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=control.BackColor};center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));center.RowStyles.Add(new RowStyle(SizeType.Percent,100));control.Margin=Padding.Empty;center.Controls.Add(control,0,0);fieldFrame.Controls.Add(center);table.Controls.Add(fieldFrame,1,j);
+                var fieldFrame=new RoundedPanel{Radius=6,Dock=DockStyle.Fill,Margin=new Padding(4,5,12,5),Padding=new Padding(10,4,10,4),BackColor=control.BackColor,BorderColor=Color.FromArgb(181,197,206)};
+                // Non usare un secondo TableLayoutPanel che puo comprimere il controllo nativo.
+                // TextBox e ComboBox conservano la propria altezza nativa e sono centrati verticalmente.
+                control.Anchor=AnchorStyles.Top|AnchorStyles.Left;control.Margin=Padding.Empty;
+                void PlaceField(){int h=control is TextBox tb?tb.PreferredHeight:((ComboBox)control).PreferredHeight;
+                    int w=Math.Max(1,fieldFrame.ClientSize.Width-fieldFrame.Padding.Horizontal);
+                    control.SetBounds(fieldFrame.Padding.Left,Math.Max(0,(fieldFrame.ClientSize.Height-h)/2),w,h);}
+                fieldFrame.Controls.Add(control);fieldFrame.SizeChanged+=(s,e)=>PlaceField();control.FontChanged+=(s,e)=>PlaceField();table.Controls.Add(fieldFrame,1,j);PlaceField();
             }
         }
     }
     void BuildSubs(){var p=Page("Dati_Sub","Indica il numero di subappaltatori e selezionali dalla rubrica.");
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(4),BackColor=Bg};p.Controls.Add(scroll);scroll.BringToFront();
-        subCard=new RoundedPanel{Dock=DockStyle.Top,Height=70,Padding=new Padding(14),BackColor=Color.White};scroll.Controls.Add(subCard);
+        using var measureFont=new Font("Segoe UI",12);subRowHeight=Math.Max(58,measureFont.Height+30);
+        subCard=new RoundedPanel{Dock=DockStyle.Top,Height=120,Padding=new Padding(14),BackColor=Color.White};scroll.Controls.Add(subCard);
+        var subHeading=new Label{Text="Imprese subappaltatrici",Dock=DockStyle.Top,Height=46,BackColor=Navy,ForeColor=Color.White,Font=new Font("Segoe UI",12,FontStyle.Bold),Padding=new Padding(10,0,0,0),TextAlign=ContentAlignment.MiddleLeft};subCard.Controls.Add(subHeading);
         var t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=PosData.MaxSubs+1,BackColor=Color.White,Padding=Padding.Empty};subTable=t;
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));subCard.Controls.Add(t);
-        t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));t.Controls.Add(new Label{Text="Numero subappaltatori",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy},0,0);
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));subCard.Controls.Add(t);t.BringToFront();
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute,subRowHeight));t.Controls.Add(new Label{Text="Numero subappaltatori",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy,Font=new Font("Segoe UI",12)},0,0);
+        count.Font=new Font("Segoe UI",12);
         count.Items.AddRange(Enumerable.Range(0,PosData.MaxSubs+1).Select(i=>(object)i.ToString()).ToArray());count.SelectedIndex=0;count.Anchor=AnchorStyles.Left;t.Controls.Add(count,1,0);
-        for(int i=0;i<PosData.MaxSubs;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,0));var label=new Label{Text=$"Subappaltatore {i+1}",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy};subLabels[i]=label;t.Controls.Add(label,0,i+1);var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(3,6,3,6)};cb.TextChanged+=(s,e)=>Mark();subs[i]=cb;t.Controls.Add(cb,1,i+1);}
+        for(int i=0;i<PosData.MaxSubs;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,0));var label=new Label{Text=$"Subappaltatore {i+1}",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy,Font=new Font("Segoe UI",12)};subLabels[i]=label;t.Controls.Add(label,0,i+1);var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(3,6,3,6),Font=new Font("Segoe UI",12)};cb.TextChanged+=(s,e)=>Mark();subs[i]=cb;t.Controls.Add(cb,1,i+1);}
         count.SelectedIndexChanged+=(s,e)=>{EnableSubs();Mark();};EnableSubs();
     }
-    void BuildGrid(string name,string[] columns,int[] checks,string help,bool job=false){var p=Page(name,help);var g=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.CellSelect,MultiSelect=false,EditMode=DataGridViewEditMode.EditOnEnter,RowTemplate={Height=31},EnableHeadersVisualStyles=false};g.ColumnHeadersDefaultCellStyle.BackColor=Navy;g.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;g.ColumnHeadersHeight=34;g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(246,249,250);g.DefaultCellStyle.SelectionBackColor=Color.FromArgb(220,237,245);g.DefaultCellStyle.SelectionForeColor=Navy;
-        for(int i=0;i<columns.Length;i++){DataGridViewColumn c=checks.Contains(i)?new DataGridViewCheckBoxColumn{ThreeState=false}:new DataGridViewTextBoxColumn();c.Name="c"+i;c.HeaderText=columns[i];c.FillWeight=checks.Contains(i)?50:100;if(job&&i==1)c.FillWeight=170;if(job&&i==2)c.FillWeight=50;if(name=="Rubrica_SUB")c.MinimumWidth=95;g.Columns.Add(c);}var frame=new RoundedPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};frame.Controls.Add(g);p.Controls.Add(frame);frame.BringToFront();grids[name]=g;
+    void BuildGrid(string name,string[] columns,int[] checks,string help,bool job=false){var p=Page(name,help);var g=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.CellSelect,MultiSelect=false,EditMode=DataGridViewEditMode.EditOnEnter,RowTemplate={Height=46,MinimumHeight=46},EnableHeadersVisualStyles=false};
+        g.Font=new Font("Segoe UI",12);g.DefaultCellStyle.Font=g.Font;
+        g.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
+        g.DefaultCellStyle.Padding=new Padding(4,5,4,5);g.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+        g.ColumnHeadersDefaultCellStyle.BackColor=Navy;g.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;
+        g.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI",12,FontStyle.Bold);
+        g.ColumnHeadersDefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
+        g.ColumnHeadersDefaultCellStyle.Padding=new Padding(4,5,4,5);g.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.True;
+        g.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.EnableResizing;
+        g.ColumnHeadersHeight=Math.Max(56,g.ColumnHeadersDefaultCellStyle.Font.Height*2+12);
+        g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
+        g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(246,249,250);g.DefaultCellStyle.SelectionBackColor=Color.FromArgb(220,237,245);g.DefaultCellStyle.SelectionForeColor=Navy;
+        for(int i=0;i<columns.Length;i++){DataGridViewColumn c=checks.Contains(i)?new DataGridViewCheckBoxColumn{ThreeState=false}:new DataGridViewTextBoxColumn();c.Name="c"+i;c.HeaderText=columns[i];c.FillWeight=checks.Contains(i)?50:100;if(checks.Contains(i))c.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;if(job&&i==1)c.FillWeight=170;if(job&&i==2)c.FillWeight=50;if(name=="Rubrica_SUB")c.MinimumWidth=95;g.Columns.Add(c);}var frame=new RoundedPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};frame.Controls.Add(g);p.Controls.Add(frame);frame.BringToFront();grids[name]=g;
         g.CurrentCellDirtyStateChanged+=(s,e)=>{if(g.IsCurrentCellDirty&&g.CurrentCell is DataGridViewCheckBoxCell)g.CommitEdit(DataGridViewDataErrorContexts.Commit);};g.CellValueChanged+=(s,e)=>{if(!loading&&name=="Dati_Lavoratori"&&e.RowIndex>=0&&e.ColumnIndex>=2){var row=g.Rows[e.RowIndex];if(!PosData.Yes(Convert.ToString(row.Cells[2].Value))){if(row.Cells[3].Value is true)row.Cells[3].Value=false;}}Mark();};g.RowsAdded+=(s,e)=>Mark();g.RowsRemoved+=(s,e)=>Mark();g.CellEndEdit+=(s,e)=>Mark();g.DataError+=(s,e)=>{e.ThrowException=false;};
         var menu=new ContextMenuStrip();menu.Items.Add("Elimina riga",null,(s,e)=>{if(g.CurrentRow is {IsNewRow:false} row&&MessageBox.Show("Eliminare la riga selezionata?","Elimina riga",MessageBoxButtons.YesNo)==DialogResult.Yes)g.Rows.Remove(row);});g.ContextMenuStrip=menu;
         g.CellMouseDown+=(s,e)=>{if(e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)g.CurrentCell=g.Rows[e.RowIndex].Cells[e.ColumnIndex];};
@@ -130,7 +190,7 @@ internal sealed class MainForm:Form
         if(job){g.CellDoubleClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=1)return;using var dialog=new OpenFileDialog{InitialDirectory=layout.Sheets,Filter="Schede Word (*.docx)|*.docx",Title="Seleziona scheda di lavorazione"};if(dialog.ShowDialog()!=DialogResult.OK)return;if(!string.Equals(Path.GetDirectoryName(dialog.FileName),layout.Sheets.TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)){MessageBox.Show("Copia prima il file nella cartella Schede_lavorazione.");return;}g.Rows[e.RowIndex].Cells[1].Value=Path.GetFileName(dialog.FileName);if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[2].Value)))g.Rows[e.RowIndex].Cells[2].Value=((e.RowIndex+1)*10).ToString();if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[3].Value)))g.Rows[e.RowIndex].Cells[3].Value=Path.GetFileNameWithoutExtension(dialog.FileName);Mark();};}
     }
     void UpdateContact(string suffix){var rows=Rows("Rubrica_"+suffix,0);var r=rows.FirstOrDefault(x=>string.Equals(x[0],fields["NOME_"+suffix].Text,StringComparison.OrdinalIgnoreCase));fields["TEL_"+suffix].Text=r==null?"":r[1];fields["EMAIL_"+suffix].Text=r==null?"":r[2];}
-    void EnableSubs(){if(subTable==null||subCard==null)return;subTable.SuspendLayout();for(int i=0;i<PosData.MaxSubs;i++){bool visible=i<SubCount;subTable.RowStyles[i+1].Height=visible?44:0;subs[i].Visible=visible;subLabels[i].Visible=visible;}subCard.Height=44*(SubCount+1)+30;subTable.ResumeLayout(true);}
+    void EnableSubs(){if(subTable==null||subCard==null)return;subTable.SuspendLayout();for(int i=0;i<PosData.MaxSubs;i++){bool visible=i<SubCount;subTable.RowStyles[i+1].Height=visible?subRowHeight:0;subs[i].Visible=visible;subLabels[i].Visible=visible;}subCard.Height=subRowHeight*(SubCount+1)+46+30;subTable.ResumeLayout(true);}
     void Mark(){if(!loading){dirty=true;status.Text="Modifiche da salvare…";}}
     void LoadGrid(string name,List<string[]> rows){var g=grids[name];g.Rows.Clear();foreach(var row in rows){object[] values=Enumerable.Range(0,g.Columns.Count).Select(i=>g.Columns[i] is DataGridViewCheckBoxColumn?(object)PosData.Yes(PosData.Cell(row,i)):(name=="Dati_Chimici"&&i<2?PosData.Cell(row,i).ToUpperInvariant():PosData.Cell(row,i))).ToArray();g.Rows.Add(values);}}
     void Choices(ComboBox cb,IEnumerable<string> names){var text=cb.Text;cb.Items.Clear();foreach(var n in names.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))cb.Items.Add(n);cb.Text=text;}
@@ -148,7 +208,7 @@ internal sealed class MainForm:Form
         body.Controls.Add(new Label{Text="Correggi i seguenti problemi prima di generare il POS:",Dock=DockStyle.Fill,ForeColor=Navy,Font=new Font("Segoe UI",12,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft},0,0);
         body.Controls.Add(new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.White,ForeColor=Navy,Text=string.Join(Environment.NewLine+Environment.NewLine,errors)},0,1);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Padding=new Padding(0,5,0,0)};body.Controls.Add(actions,0,2);
-        AddButton(actions,"Chiudi",()=>dialog.Close(),true);AddButton(actions,"Apri cartella schede",()=>OpenFolder(layout.Sheets),icon:"folder");dialog.ShowDialog(this);
+        AddButton(actions,"Chiudi",()=>dialog.Close(),true,height:42);AddButton(actions,"Apri cartella schede",()=>OpenFolder(layout.Sheets),icon:"folder",height:42);dialog.ShowDialog(this);
     }
     void Generate(){if(!Save(true))return;var errors=WordEngine.Check(model,layout);if(errors.Count>0){ShowGenerationErrors(errors);return;}if(MessageBox.Show("Generare il Word con il modello e le schede presenti nella cartella? Il risultato deve essere verificato prima dell'uso.","Genera POS",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;UseWaitCursor=true;try{string path=WordEngine.Generate(model,layout);status.Text="Documento generato: "+Path.GetFileName(path);if(MessageBox.Show("Documento generato:\n"+path+"\n\nAprirlo ora in Word?", "Myrtha POS",MessageBoxButtons.YesNo)==DialogResult.Yes)Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}finally{UseWaitCursor=false;}}
     static void OpenFolder(string p)=>Process.Start(new ProcessStartInfo(p){UseShellExecute=true});
