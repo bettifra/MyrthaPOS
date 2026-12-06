@@ -1,4 +1,4 @@
-# Myrtha POS — Beta 0.5
+# Myrtha POS — Beta 0.6
 
 Progetto separato da PoolPOS: porting del generatore Excel interno su applicazione Windows portable C#/.NET 10, Windows Forms. Riproduce gli otto fogli originali e usa Microsoft Word desktop attraverso COM, come il VBA originale. Non richiede Excel durante l'utilizzo.
 
@@ -15,4 +15,6 @@ Novita 0.3: riquadri e pulsanti arrotondati, navigazione con larghezza misurata 
 
 Novita 0.4: navigazione operativa separata dalle rubriche, pulsanti piu alti, riquadri anagrafici con controlli nativi centrati verticalmente, cinque sezioni con CSP/CSE insieme, griglie con carattere 12 pt e altezza minima adattabile, footer fisso. Conservata la correzione WFO1000 della 0.3. Model.cs e WordEngine.cs invariati.
 
-Novita 0.5: cambio scheda senza scrittura su USB e senza aggiornamento integrale delle rubriche; aggiornamento mirato solo dopo modifiche; autosalvataggio differito dopo una pausa, ridimensionamento delle sole righe visibili. Pulsante Logo: PNG/JPG/JPEG, anteprima, sostituzione/rimozione e salvataggio locale Dati/logo.png; area massima 320 x 110 px, proporzioni preservate, nessuna modifica al Word.
+Novita 0.5: cambio scheda senza scrittura su USB e senza aggiornamento integrale delle rubriche; aggiornamento mirato solo dopo modifiche; autosalvataggio differito dopo una pausa, ridimensionamento stabile delle righe (FIX 1). Pulsante Logo: PNG/JPG/JPEG, anteprima, sostituzione/rimozione e salvataggio locale Dati/logo.png; area massima 320 x 110 px, proporzioni preservate, nessuna modifica al Word.
+
+Novità Beta 0.6 (base 0.5 FIX 2): intestazione dinamica del cantiere, cinque schede informative con conteggi effettivi, sezioni richiudibili (inizialmente aperte), campi brevi affiancati, effetto hover. Logo locale e allineamento conservati. Modello dati e WordEngine invariati. Il ridimensionamento delle griglie mantiene la modalità stabile del FIX 1. Verificare in Windows compilazione, layout e contatori; non collaudato in questo ambiente.
