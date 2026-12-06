@@ -1,10 +1,10 @@
-MYRTHA POS - BETA 0.4 (prova interna, non commerciale)
+MYRTHA POS - BETA 0.5 (prova interna, non commerciale)
 
 COMPILAZIONE
 1. Usa la repository privata MyrthaPOS esistente, separata da PoolPOS.
 2. Estrai lo ZIP sorgente. Carica i contenuti alla radice: .github, MyrthaPOS, README.md, LEGGIMI.txt, .gitignore (se visibile).
 3. Commit sul branch main. Actions > Compila MyrthaPOS portable > nuova esecuzione (non Re-run di una vecchia).
-4. Apri la compilazione riuscita, Summary > Artifacts > MyrthaPOS-Beta-0.4-portable-win-x64.
+4. Apri la compilazione riuscita, Summary > Artifacts > MyrthaPOS-Beta-0.5-portable-win-x64.
 5. Estrai l'intero pacchetto sulla chiavetta. Esegui solo su un computer autorizzato.
 
 PREPARAZIONE LOCALE (NON SU GITHUB)
@@ -27,6 +27,12 @@ Questa beta non e stata compilata o eseguita in Windows dall'autore del pacchett
 Il modello originale contiene elementi fissi (ad esempio revisione 01, dati e descrizioni di cantiere, firme). Questa beta replica la logica della macro, non li modifica automaticamente. Conserva inoltre il prefisso 21.x delle schede come nel VBA; da verificare rispetto alla numerazione definitiva. Non distribuire dati personali, modelli o codice proprietario senza autorizzazione. Usare un supporto protetto e fare backup.
 
 AGGIORNAMENTO DA BETA 0.1, 0.2 O 0.3
-Estrai la Beta 0.4 in una nuova cartella. A programma chiuso, copia Template, Schede_lavorazione e Dati dalla versione precedente alla nuova cartella, previo backup. Il formato archivio.json e compatibile: i quattro subappaltatori esistenti sono conservati. Mantieni i POS gia generati nella cartella originale o copiali separatamente.
+Estrai la Beta 0.5 in una nuova cartella. A programma chiuso, copia Template, Schede_lavorazione e Dati dalla versione precedente alla nuova cartella, previo backup. Il formato archivio.json e compatibile: i quattro subappaltatori esistenti sono conservati. Mantieni i POS gia generati nella cartella originale o copiali separatamente.
 
 BETA 0.4: le tre rubriche si aprono con Rubrica nella barra superiore. Verificare che i campi e le intestazioni non risultino tagliati anche ridimensionando la finestra; provare 0 e 9 subappaltatori. Le impostazioni del motore Word e il formato archivio.json restano invariati.
+
+BETA 0.5 - LOGO E VELOCITA
+- Premi Logo nella barra superiore, Carica logo, scegli PNG/JPG/JPEG e Salva logo. Annulla non modifica il logo esistente. Rimuovi e Salva logo lo eliminano.
+- Dimensioni consigliate: 320 x 110 px oppure 640 x 220 px. L immagine viene adattata senza deformazioni e senza ritaglio. Trasparenza PNG mantenuta. Il logo e salvato localmente in Dati/logo.png; non caricarlo su GitHub.
+- Il logo appare a destra delle due barre operative. Si riduce se la finestra e stretta; il motore Word resta invariato.
+- Prova a cambiare ripetutamente scheda, modificare una rubrica, tornare a Cantiere e verificare i menu; controlla la persistenza dopo chiusura e riapertura. Il salvataggio automatico resta attivo dopo una pausa di modifica; prima di generare Word o chiudere vengono salvati i dati non ancora salvati.
