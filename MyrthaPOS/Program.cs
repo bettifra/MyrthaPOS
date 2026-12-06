@@ -161,7 +161,9 @@ internal static class RoundedGeometry
 }
 internal sealed class RoundedPanel:Panel
 {
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public int Radius{get;set;}=10;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public Color BorderColor{get;set;}=Color.FromArgb(157,187,199);
     public RoundedPanel(){DoubleBuffered=true;ResizeRedraw=true;}
     protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);if(Width>2&&Height>2){using var path=RoundedGeometry.Path(new Rectangle(0,0,Width,Height),Radius);var old=Region;Region=new Region(path);old?.Dispose();}Invalidate();}
