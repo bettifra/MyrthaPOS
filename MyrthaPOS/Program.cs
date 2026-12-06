@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.5 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.5 - FIX 2 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
@@ -20,6 +20,9 @@ internal sealed class MainForm:Form
     Image? logoImage;
     string LogoPath=>Path.Combine(Path.GetDirectoryName(layout.State)!,"logo.png");
     const int LogoWidth=320,LogoHeight=110;
+    // Margine destro del riquadro Cantiere: padding pagina, scroll, margine e scrollbar.
+    int logoRightInset=12+14+3+SystemInformation.VerticalScrollBarWidth;
+    RoundedPanel? siteRightCard;
     readonly HashSet<string> changedRubrics=new(StringComparer.Ordinal);
     long lastEdit;
     bool rubricOpen=false;
@@ -54,7 +57,7 @@ internal sealed class MainForm:Form
         var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{Dock=DockStyle.Fill,Text="MyrthaPOS | Generatore di POS",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.5 - FIX 1",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.5 - FIX 2",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(version,1,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10,8,10,4),WrapContents=true,AutoScroll=false,Margin=Padding.Empty,BackColor=Color.FromArgb(232,240,243)};shell.Controls.Add(bar,0,1);
         AddButton(bar,"Importa Excel",Import,icon:"excel");AddButton(bar,"Azzera dati cantiere",Reset,icon:"erase");AddButton(bar,"Genera POS Word",Generate,true,"word");AddButton(bar,"Apri cartella POS",()=>OpenFolder(layout.Output),icon:"folder");
@@ -66,7 +69,7 @@ internal sealed class MainForm:Form
         shell.Controls.Add(nav,0,2);shell.Controls.Add(rubricNav,0,3);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,4);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.5 - FIX 1",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,5);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.5 - FIX 2",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,5);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         int BarHeight(FlowLayoutPanel panel){
             int reserved=panel==rubricNav?0:(int)shell.ColumnStyles[1].Width;
@@ -81,7 +84,7 @@ internal sealed class MainForm:Form
             shell.SuspendLayout();
             shell.RowStyles[0].Height=Math.Max(66,heading.Font.Height+20);
             // Il logo occupa la zona a destra delle due barre operative, mai la testata.
-            shell.ColumnStyles[1].Width=logoImage==null?0:Math.Clamp(shell.ClientSize.Width-740,170,LogoWidth+24);
+            shell.ColumnStyles[1].Width=logoImage==null?0:Math.Clamp(shell.ClientSize.Width-740,170,LogoWidth+logoRightInset+12);
             logoArea.Visible=logoImage!=null;
             shell.RowStyles[1].Height=BarHeight(bar);shell.RowStyles[2].Height=BarHeight(nav);
             shell.RowStyles[3].Height=rubricOpen?BarHeight(rubricNav):0;
@@ -126,11 +129,28 @@ internal sealed class MainForm:Form
             if(navButtons.TryGetValue(previous,out var oldButton)){oldButton.BackColor=Color.White;oldButton.ForeColor=Navy;oldButton.Invalidate();}
             var button=navButtons[name];button.BackColor=Teal;button.ForeColor=Color.White;button.Invalidate();
         }finally{host.ResumeLayout(true);}
+        FitLogo();
     }
     void FitLogo(){
-        int w=Math.Min(LogoWidth,Math.Max(0,logoArea.ClientSize.Width-20));
-        int h=Math.Min(LogoHeight,Math.Max(0,logoArea.ClientSize.Height-16));
-        logoPicture.SetBounds(Math.Max(0,(logoArea.ClientSize.Width-w)/2),Math.Max(0,(logoArea.ClientSize.Height-h)/2),w,h);
+        if(logoImage==null)return;
+        // Misura il bordo esterno reale del primo riquadro, non il bordo dei campi
+        // interni ne quello della finestra. Mantieni il margine anche negli altri tab.
+        if(siteRightCard!=null&&siteRightCard.Visible&&siteRightCard.IsHandleCreated&&host.IsHandleCreated){
+            int hostRight=host.PointToScreen(new Point(host.ClientSize.Width,0)).X;
+            int cardRight=siteRightCard.PointToScreen(new Point(siteRightCard.Width,0)).X;
+            int inset=hostRight-cardRight;
+            if(inset>=0&&inset<host.ClientSize.Width/2)logoRightInset=inset;
+        }
+        int right=Math.Max(0,logoArea.ClientSize.Width-logoRightInset);
+        int maxW=Math.Min(LogoWidth,Math.Max(0,right-10));
+        int maxH=Math.Min(LogoHeight,Math.Max(0,logoArea.ClientSize.Height-16));
+        if(maxW==0||maxH==0){logoPicture.SetBounds(0,0,0,0);return;}
+        // Dimensiona il PictureBox sulle proporzioni effettive: anche un logo
+        // verticale termina sullo stesso allineamento a destra, senza deformazioni.
+        double scale=Math.Min((double)maxW/logoImage.Width,(double)maxH/logoImage.Height);
+        int w=Math.Clamp((int)Math.Round(logoImage.Width*scale),1,maxW);
+        int h=Math.Clamp((int)Math.Round(logoImage.Height*scale),1,maxH);
+        logoPicture.SetBounds(right-w,Math.Max(0,(logoArea.ClientSize.Height-h)/2),w,h);
     }
     void SetLogo(Image? image){
         var old=logoImage;logoImage=image;logoPicture.Image=image;old?.Dispose();fitBars?.Invoke();FitLogo();logoPicture.Invalidate();
@@ -228,6 +248,7 @@ internal sealed class MainForm:Form
         for(int section=0;section<groups.Length;section++){
             var group=groups[section];int height=group.Item3*rowHeight+sectionExtra;stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
             var card=new RoundedPanel{Dock=DockStyle.Fill,Margin=new Padding(3,3,3,10),Padding=new Padding(2),BackColor=Color.White};stack.Controls.Add(card,0,section);
+            if(section==0){siteRightCard=card;card.SizeChanged+=(s,e)=>FitLogo();card.LocationChanged+=(s,e)=>FitLogo();}
             var title=new Label{Text=group.Item1,Dock=DockStyle.Top,Height=titleHeight,BackColor=Color.FromArgb(220,233,238),ForeColor=Navy,Font=new Font("Segoe UI",11,FontStyle.Bold),Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};card.Controls.Add(title);
             var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=group.Item3,Padding=new Padding(10,5,10,5),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));card.Controls.Add(table);table.BringToFront();
