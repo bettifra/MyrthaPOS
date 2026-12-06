@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.6 - FIX 4 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.6 - FIX 4.1 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
@@ -127,7 +127,7 @@ internal sealed class MainForm:Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
         var headingDetails=new Label{Dock=DockStyle.Fill,Text="Generatore di piani operativi di sicurezza",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.6 - FIX 4",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.6 - FIX 4.1",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -145,7 +145,7 @@ internal sealed class MainForm:Form
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.6 - FIX 4",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.6 - FIX 4.1",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         int BarHeight(FlowLayoutPanel panel){
             int available=Math.Max(1,shell.ClientSize.Width-panel.Padding.Horizontal-8),used=0,lineHeight=0,total=0;
@@ -392,9 +392,9 @@ internal sealed class MainForm:Form
         var days=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=7,RowCount=6,Margin=Padding.Empty};for(int c=0;c<7;c++)days.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/7));for(int r=0;r<6;r++)days.RowStyles.Add(new RowStyle(SizeType.Percent,100f/6));body.Controls.Add(days,0,2);
         var todayBar=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};todayBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Scale(105)));todayBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));body.Controls.Add(todayBar,0,3);
         var goToday=B("Oggi");var dateLabel=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleRight,ForeColor=Navy,Margin=Padding.Empty};todayBar.Controls.Add(goToday,0,0);todayBar.Controls.Add(dateLabel,1,0);
-        var dayButtons=new RoundedButton[42];for(int i=0;i<42;i++){var b=B("");dayButtons[i]=b;days.Controls.Add(b,i%7,i/7);b.Click+=(sender,e)=>{if(b.Tag is DateTime date){chosen=date;month=new DateTime(date.Year,date.Month,1);Render();}};}
         var actions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));body.Controls.Add(actions,0,4);
         var cancel=B("Annulla");cancel.DialogResult=DialogResult.Cancel;var confirm=B("Conferma",true);confirm.DialogResult=DialogResult.OK;actions.Controls.Add(cancel,0,0);actions.Controls.Add(confirm,1,0);dialog.CancelButton=cancel;dialog.AcceptButton=confirm;
+        var dayButtons=new RoundedButton[42];for(int i=0;i<42;i++){var b=B("");dayButtons[i]=b;days.Controls.Add(b,i%7,i/7);b.Click+=(sender,e)=>{if(b.Tag is DateTime date){chosen=date;month=new DateTime(date.Year,date.Month,1);Render();}};}
         void Render(){
             title.Text=italian.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",italian));int offset=((int)month.DayOfWeek+6)%7;var first=month.AddDays(-offset);
             for(int i=0;i<42;i++){
