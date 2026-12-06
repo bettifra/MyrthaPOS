@@ -25,6 +25,6 @@ jobs:
           Copy-Item LEGGIMI.txt portable/LEGGIMI.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MyrthaPOS-Beta-0.1-portable-win-x64
+          name: MyrthaPOS-Beta-0.2-portable-win-x64
           path: portable/
           if-no-files-found: error
