@@ -1,11 +1,13 @@
-MYRTHAPOS - BETA 0.7 | ARCHIVIO POS
+MYRTHAPOS - BETA 0.8 | PROFESSIONAL UI
 
-1. Conservare una copia completa del FIX 6 e dei dati locali.
+1. Conservare una copia completa della Beta 0.7 e dei dati locali.
 2. Estrarre il nuovo pacchetto portable in una nuova cartella. A programma chiuso copiare Template, Schede_lavorazione, Dati e POS_generati dalla precedente versione. Non sovrascrivere l'archivio esistente con cartelle vuote.
 3. Modificare esclusivamente il POS_Modello.docx locale: copertina REV.[[REV_NUM]]; prima riga dati della tabella revisioni Rev.[[STORICO_REV_NUM]], [[STORICO_REV_DATA]], [[STORICO_REV_DESC]]. Lasciare vuote le righe successive. [[DATA]] resta invariato. [[REV_DESC]] facoltativo altrove.
 4. Aprire MyrthaPOS, controllare i dati, impostare nome cantiere, data, numero e descrizione revisione. Genera POS Word crea la cartella numerata alla prima generazione riuscita e conserva Word e JSON di ogni revisione.
 5. Archivio POS > seleziona cantiere > Crea nuova revisione. Oppure seleziona una revisione storica e Carica dati. Il numero proposto e' il successivo all'ultimo archiviato. Compilare la descrizione e generare.
-6. Azzera dati cantiere avvia un nuovo cantiere senza modificare lo storico. Le voci generali restano disponibili. Non utilizzare il solo cambio nome per creare un nuovo cantiere.
+6. Nuovo POS avvia un nuovo cantiere senza modificare lo storico. Le voci generali restano disponibili. Non utilizzare il solo cambio nome per creare un nuovo cantiere.
 7. Word preesistenti senza JSON: disponibili dalla cartella POS_generati, non ricaricabili automaticamente.
 
 Microsoft Word desktop richiesto. Non caricare documenti, dati, rubriche o schede aziendali su GitHub. Conservare backup completi; non modificare a mano gli indici JSON. Verificare in Windows compilazione, interfaccia e contenuto Word. Nessun collaudo COM e' stato eseguito in questo ambiente.
+
+Beta 0.8: la rubrica Personale aziendale sostituisce le rubriche DT e CC. Non occorre reimportare Excel. Le copie .beta07.bak vengono create prima della migrazione. Verificare eventuali segnalazioni e controllare presenze, mansioni e recapiti prima della generazione. I segnaposto Word restano quelli della Beta 0.7.
