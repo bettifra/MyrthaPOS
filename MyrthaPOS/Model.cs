@@ -20,6 +20,7 @@ internal sealed class PosData
     public List<string[]> Jobs {get;set;} = new();
     public List<string[]> Personnel {get;set;} = new(); // Nome, telefono, email, ID stabile
     public bool PersonnelMigrated {get;set;}
+    public List<string>? CustomRoles {get;set;} // null: archivio precedente al FIX 2
     public List<string> MigrationNotes {get;set;}=new();
     public List<string[]> DT {get;set;} = new();
     public List<string[]> CC {get;set;} = new();

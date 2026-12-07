@@ -56,6 +56,7 @@ internal static class PosArchive
         if(data.ProjectId!=entry.Project.Id||!TryRevision(data.Get("REVISIONE"),out int n)||n!=revision.Number)throw new InvalidDataException("File dati non coerente con la revisione selezionata.");return data;
     }
     public static string Generate(PosData data,Layout layout){
+        var validation=PosValidation.Check(data);if(validation.Count>0)throw new InvalidDataException(string.Join("\n",validation.Select(x=>x.Message)));
         Directory.CreateDirectory(layout.Output);
         using var guard=new FileStream(Path.Combine(layout.Output,".myrtha-archive.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         var existing=Scan(layout);var entry=existing.SingleOrDefault(x=>x.Project.Id==data.ProjectId);
@@ -69,7 +70,7 @@ internal static class PosArchive
         if(project.Revisions.Count>0&&DateTime.TryParseExact(project.Revisions.Last().Date,"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var previousDate)&&issueDate<previousDate)throw new InvalidDataException("La data della revisione non può precedere quella dell’ultima revisione archiviata.");
         string folder=entry?.Folder??Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);
         while(entry==null&&Directory.Exists(folder)){project.Index++;folder=Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);}
-        var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision};
+        var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision,Version="0.8 FIX 2"};
         r.WordFile="POS_"+safe+"_rev."+r.Display+".docx";r.DataFile="Dati_"+safe+"_rev."+r.Display+".json";
         project.Name=name;project.Address=Address(data);project.Revisions.Add(r);
         var snapshot=data.Clone();snapshot.ProjectId=project.Id;snapshot.Fields["REVISIONE"]=r.Display;snapshot.Fields["DATA"]=r.Date;snapshot.RevisionHistory=project.Revisions.ToList();snapshot.Lookup();
@@ -103,7 +104,7 @@ internal static class PosCatalog
     static string Key(string[] a,int i)=>PosData.Cell(a,i).Trim();
     static string[] Strip(string[] a,int[] local,bool comparison=false){var b=(string[])a.Clone();foreach(int i in local)if(i<b.Length&&(comparison||!(local.Length==2&&local[0]==0&&i==2)))b[i]="0";return b;}
     static bool Same(string[] a,string[] b,int[] local)=>Strip(a,local,true).SequenceEqual(Strip(b,local,true),StringComparer.Ordinal);
-    public static PosData From(PosData p){PersonnelRules.Migrate(p);var g=PosData.Empty();g.PersonnelMigrated=true;g.Personnel=p.Personnel.Select(x=>(string[])x.Clone()).ToList();g.Fields.Clear();foreach(var (general,work,_,key,local) in Sets(g,p,p))foreach(var row in work.Where(x=>Key(x,key).Length>0))general.Add(Strip(row,local));return g;}
+    public static PosData From(PosData p){PersonnelRules.Migrate(p);var g=PosData.Empty();g.PersonnelMigrated=true;g.Personnel=p.Personnel.Select(x=>(string[])x.Clone()).ToList();PersonnelRules.EnsureRoles(p);g.CustomRoles=new List<string>(p.CustomRoles!);g.Fields.Clear();foreach(var (general,work,_,key,local) in Sets(g,p,p))foreach(var row in work.Where(x=>Key(x,key).Length>0))general.Add(Strip(row,local));return g;}
     public static bool ApplyEdits(PosData global,PosData work,PosData before){
         bool changed=false;
         foreach(var (general,rows,old,key,local) in Sets(global,work,before)){
@@ -119,14 +120,14 @@ internal static class PosCatalog
         return changed;
     }
     public static PosData ForNew(PosData work,PosData global){
-        var result=PosData.Empty();result.PersonnelMigrated=true;PersonnelRules.MergeWorkers(result,global.Personnel);
+        var result=PosData.Empty();result.CustomRoles=new List<string>(global.CustomRoles??new List<string>());result.PersonnelMigrated=true;PersonnelRules.MergeWorkers(result,global.Personnel);
         foreach(var (general,rows,old,key,local) in Sets(global,result,work)){
             foreach(var entry in general){var row=(string[])entry.Clone();var prior=old.FirstOrDefault(x=>Key(x,key).Equals(Key(row,key),StringComparison.OrdinalIgnoreCase));if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
         }
         return result;
     }
     public static PosData ForRevision(PosData historic,PosData global){
-        var result=historic.Clone();PersonnelRules.Migrate(result);
+        var result=historic.Clone();PersonnelRules.Migrate(result);PersonnelRules.EnsureRoles(result);
         result.Workers.RemoveAll(x=>!PosData.Yes(PosData.Cell(x,2))&&!global.Personnel.Any(person=>PosData.Cell(person,3)==PosData.Cell(x,4)));
         result.Personnel.RemoveAll(x=>!result.Workers.Any(w=>PosData.Cell(w,4)==PosData.Cell(x,3)&&PosData.Yes(PosData.Cell(w,2))));
         PersonnelRules.MergeWorkers(result,global.Personnel);
