@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.6 - FIX 4.1 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.6 - FIX 5 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
@@ -58,6 +58,41 @@ internal sealed class MainForm:Form
     Label? workerHelp;
     Action? fitWorkerSummary;
     Button? endDateButton;
+    readonly CheckBox sameCoordinator=new(){Text="CSP = CSE",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Navy,BackColor=Color.White,Font=new Font("Segoe UI",11,FontStyle.Bold),Margin=new Padding(8,0,8,0),Cursor=Cursors.Hand};
+    bool coordinatorsLinked,changingCoordinator;
+    static readonly (string Csp,string Cse)[] CoordinatorPairs={
+        ("CSP","CSE"),("IVA_CSP","IVA_CSE"),("IND_CSP","IND_CSE"),("EMAIL_CSP","EMAIL_CSE"),("TEL_CSP","TEL_CSE")};
+    static readonly (string Key,string Label)[] DigitsFields={
+        ("MAX_LAV","Num. max lavoratori"),("TEL_RUP_RL","Telefono RUP/RL"),("TEL_CSP","Telefono CSP"),("TEL_CSE","Telefono CSE"),("REVISIONE","Revisione")};
+    void SyncCoordinator(){
+        if(!coordinatorsLinked)return;
+        foreach(var (source,target) in CoordinatorPairs)
+            if(fields.TryGetValue(source,out var from)&&fields.TryGetValue(target,out var to)&&to.Text!=from.Text)to.Text=from.Text;
+    }
+    void ApplyCoordinatorLink(bool linked){
+        coordinatorsLinked=linked;
+        sameCoordinator.Checked=linked;
+        foreach(var (_,target) in CoordinatorPairs){
+            if(!fields.TryGetValue(target,out var control)||control is not TextBox editor)continue;
+            editor.ReadOnly=linked;
+            editor.BackColor=linked?Color.FromArgb(237,241,243):Color.White;
+            if(editor.Parent is RoundedPanel frame)frame.BackColor=editor.BackColor;
+        }
+        SyncCoordinator();
+    }
+    void ChangeCoordinatorLink(){
+        if(loading||changingCoordinator)return;
+        changingCoordinator=true;
+        try{
+            bool requested=sameCoordinator.Checked;
+            if(requested&&CoordinatorPairs.Any(pair=>!string.IsNullOrWhiteSpace(fields[pair.Cse].Text)&&fields[pair.Cse].Text!=fields[pair.Csp].Text)){
+                if(MessageBox.Show(this,"I dati del CSE sono diversi da quelli del CSP. Vuoi sostituirli con i dati del CSP?","CSP = CSE",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+                    sameCoordinator.Checked=coordinatorsLinked;return;
+                }
+            }
+            ApplyCoordinatorLink(requested);Mark();
+        }finally{changingCoordinator=false;}
+    }
     string committedStart="";
     bool generating;
     static readonly CultureInfo Italian=CultureInfo.GetCultureInfo("it-IT");
@@ -70,10 +105,10 @@ internal sealed class MainForm:Form
         bool canEnd=startValid&&first.Date<new DateTime(9998,12,31);end.Enabled=canEnd;if(endDateButton!=null)endDateButton.Enabled=canEnd;
         end.ForeColor=string.IsNullOrWhiteSpace(end.Text)||(startValid&&endValid&&last.Date>first.Date)?Navy:Color.Firebrick;
     }
-    void CommitWorkDate(TextBox editor,bool isEnd){
+    void CommitWorkDate(TextBox editor,string key){
         if(loading)return;
         if(TryWorkDate(editor.Text,out var date))editor.Text=date.ToString("dd/MM/yyyy",Italian);
-        if(!isEnd&&editor.Text!=committedStart){
+        if(key=="I_LAV"&&editor.Text!=committedStart){
             // Una variazione dell'inizio non deve lasciare una fine incompatibile.
             if(string.IsNullOrWhiteSpace(editor.Text)||TryWorkDate(editor.Text,out _)){
                 committedStart=editor.Text;
@@ -84,9 +119,10 @@ internal sealed class MainForm:Form
             }
         }
         UpdateDateControls();
+        if(key=="DATA")editor.ForeColor=string.IsNullOrWhiteSpace(editor.Text)||TryWorkDate(editor.Text,out _)?Navy:Color.Firebrick;
         if(!string.IsNullOrWhiteSpace(editor.Text)){
             if(!TryWorkDate(editor.Text,out var selected))status.Text="Data non valida: usa il formato gg/mm/aaaa.";
-            else if(isEnd&&(!TryWorkDate(fields["I_LAV"].Text,out var firstDate)||selected.Date<=firstDate.Date))status.Text="La fine lavori deve essere successiva all'inizio.";
+            else if(key=="F_LAV"&&(!TryWorkDate(fields["I_LAV"].Text,out var firstDate)||selected.Date<=firstDate.Date))status.Text="La fine lavori deve essere successiva all'inizio.";
         }
     }
     List<string> DateAmountIssues(){
@@ -99,6 +135,9 @@ internal sealed class MainForm:Form
         if(firstValid&&lastValid&&last.Date<=first.Date)errors.Add("La data di fine lavori deve essere successiva alla data di inizio lavori.");
         foreach(var (key,label) in new[]{("EURO_LAV","Importo lavori"),("EURO_SIC","Oneri sicurezza")})
             if(!ValidMoney(model.Get(key)))errors.Add(label+": inserisci un importo intero non negativo, senza decimali.");
+        if(!string.IsNullOrWhiteSpace(model.Get("DATA"))&&!TryWorkDate(model.Get("DATA"),out _))errors.Add("Data POS non valida (gg/mm/aaaa).");
+        foreach(var (key,label) in DigitsFields)
+            if(!DigitsTextBox.Valid(model.Get(key)))errors.Add(label+": inserisci soltanto cifre da 0 a 9, senza separatori.");
         return errors;
     }
     readonly ComboBox[] subs=new ComboBox[PosData.MaxSubs];
@@ -127,7 +166,7 @@ internal sealed class MainForm:Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
         var headingDetails=new Label{Dock=DockStyle.Fill,Text="Generatore di piani operativi di sicurezza",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.6 - FIX 4.1",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.6 - FIX 5",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -145,7 +184,7 @@ internal sealed class MainForm:Form
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.6 - FIX 4.1",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);footer.Controls.Add(new Label{Text="MyrthaPOS Beta 0.6 - FIX 5",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)},1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         int BarHeight(FlowLayoutPanel panel){
             int available=Math.Max(1,shell.ClientSize.Width-panel.Padding.Horizontal-8),used=0,lineHeight=0,total=0;
@@ -370,9 +409,9 @@ internal sealed class MainForm:Form
         b.Click+=(s,e)=>ShowPage(name);navButtons.Add(name,b);(IsRubric(name)?rubricNav:nav).Controls.Add(b);return t;
     }
     // Il calendario scrive nel TextBox esistente: importazione, reset, archivio e motore Word restano compatibili.
-    void ChooseWorkDate(TextBox editor,bool isEnd){
+    void ChooseWorkDate(TextBox editor,string key){
         var italian=Italian;DateTime today=DateTime.Today,chosen=today,min=new(1900,1,1),max=new(9998,12,31);
-        if(isEnd){
+        if(key=="F_LAV"){
             if(!TryWorkDate(fields["I_LAV"].Text,out var first)||first.Date>=max){Error("Inserisci prima una data di inizio lavori valida.");return;}
             min=first.Date.AddDays(1);
         }
@@ -411,7 +450,7 @@ internal sealed class MainForm:Form
         goToday.Click+=(s,e)=>{chosen=today;month=new DateTime(today.Year,today.Month,1);Render();};Render();
         var below=editor.PointToScreen(new Point(0,editor.Height+8));var above=editor.PointToScreen(new Point(0,-8));int y=below.Y+dialog.Height<=work.Bottom?below.Y:above.Y-dialog.Height;
         dialog.Location=new Point(Math.Clamp(below.X,work.Left,Math.Max(work.Left,work.Right-dialog.Width)),Math.Clamp(y,work.Top,Math.Max(work.Top,work.Bottom-dialog.Height)));
-        if(dialog.ShowDialog(this)==DialogResult.OK&&chosen>=min&&chosen<=max){editor.Text=chosen.ToString("dd/MM/yyyy",italian);CommitWorkDate(editor,isEnd);}
+        if(dialog.ShowDialog(this)==DialogResult.OK&&chosen>=min&&chosen<=max){editor.Text=chosen.ToString("dd/MM/yyyy",italian);CommitWorkDate(editor,key);}
     }
     void BuildSite(){var page=Page("Dati_Cantiere","Anagrafica del cantiere");
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=Bg,Padding=new Padding(2,2,14,10)};
@@ -433,7 +472,18 @@ internal sealed class MainForm:Form
             var card=new RoundedPanel{Dock=DockStyle.Fill,Radius=12,Margin=new Padding(3,3,3,10),Padding=new Padding(2),BackColor=Color.White};stack.Controls.Add(card,0,index);
             if(index==0){siteRightCard=card;card.SizeChanged+=(s,e)=>FitLogo();card.LocationChanged+=(s,e)=>FitLogo();}
             var title=new Button{Text="▾   "+group.Item1,Dock=DockStyle.Top,Height=titleHeight,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,BackColor=Color.FromArgb(220,233,238),ForeColor=Navy,Font=new Font("Segoe UI",11,FontStyle.Bold),Padding=new Padding(12,0,8,0),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand};
-            title.FlatAppearance.BorderSize=0;title.FlatAppearance.MouseOverBackColor=Color.FromArgb(207,227,235);card.Controls.Add(title);
+            title.FlatAppearance.BorderSize=0;title.FlatAppearance.MouseOverBackColor=Color.FromArgb(207,227,235);
+            if(index==3){
+                // Il checkbox rimane visibile anche quando la sezione è chiusa; non propaga il clic al titolo.
+                var header=new TableLayoutPanel{Dock=DockStyle.Top,Height=titleHeight,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=Color.FromArgb(220,233,238)};
+                int checkWidth=Math.Max(145,TextRenderer.MeasureText(sameCoordinator.Text,sameCoordinator.Font).Width+62);
+                header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,checkWidth));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                title.Dock=DockStyle.Fill;title.Margin=Padding.Empty;header.Controls.Add(title,0,0);
+                var checkFrame=new RoundedPanel{Dock=DockStyle.Fill,Radius=7,Margin=new Padding(3,5,8,5),BackColor=Color.White,BorderColor=Color.FromArgb(157,187,199)};
+                var checkLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=Color.White};
+                checkLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));checkLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));checkLayout.Controls.Add(sameCoordinator,0,0);checkFrame.Controls.Add(checkLayout);header.Controls.Add(checkFrame,1,0);card.Controls.Add(header);
+                sameCoordinator.CheckedChanged+=(s,e)=>ChangeCoordinatorLink();
+            }else card.Controls.Add(title);
             var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=compact?4:2,RowCount=rowCount,Padding=new Padding(10,5,10,5),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,compact?220:330));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,compact?50:100));
             if(compact){table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));}
@@ -448,23 +498,23 @@ internal sealed class MainForm:Form
                 var lab=new Label{Text=Labels[i],AutoSize=false,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(6,0,8,0),ForeColor=Navy};Control control;
                 if(key is "NOME_DT" or "NOME_CC"){var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Font=new Font("Segoe UI",11)};cb.TextChanged+=(s,e)=>{Mark();if(!loading)UpdateContact(key.EndsWith("DT")?"DT":"CC");};control=cb;}
                 else{bool readOnly=key is "TEL_DT" or "EMAIL_DT" or "TEL_CC" or "EMAIL_CC";
-                    TextBox text=key is "EURO_LAV" or "EURO_SIC"?new MoneyTextBox():new TextBox();
+                    TextBox text=key is "EURO_LAV" or "EURO_SIC"?new MoneyTextBox():DigitsFields.Any(x=>x.Key==key)?new DigitsTextBox():new TextBox();
                     text.Anchor=AnchorStyles.Left|AnchorStyles.Right;text.Font=new Font("Segoe UI",11);text.ReadOnly=readOnly;text.BackColor=readOnly?Color.FromArgb(237,241,243):Color.White;text.ForeColor=Navy;text.BorderStyle=BorderStyle.None;
-                    text.TextChanged+=(s,e)=>{Mark();if(!loading&&(key is "NOME_CANTIERE" or "VIA_CANTIERE" or "CITTA_CANTIERE" or "REVISIONE"))RefreshProjectHeader();if(!loading&&(key is "I_LAV" or "F_LAV"))UpdateDateControls();};control=text;}
+                    text.TextChanged+=(s,e)=>{Mark();if(!loading&&(key is "NOME_CANTIERE" or "VIA_CANTIERE" or "CITTA_CANTIERE" or "REVISIONE"))RefreshProjectHeader();if(!loading&&(key is "I_LAV" or "F_LAV"))UpdateDateControls();if(key=="DATA")text.ForeColor=string.IsNullOrWhiteSpace(text.Text)||TryWorkDate(text.Text,out _)?Navy:Color.Firebrick;if(!loading&&coordinatorsLinked&&CoordinatorPairs.Any(x=>x.Csp==key))SyncCoordinator();};control=text;}
                 fields[key]=control;table.Controls.Add(lab,c,r);
                 var fieldFrame=new RoundedPanel{Radius=8,Dock=DockStyle.Fill,Margin=new Padding(4,5,12,5),Padding=new Padding(10,4,10,4),BackColor=control.BackColor,BorderColor=Color.FromArgb(181,197,206)};
                 control.Anchor=AnchorStyles.Top|AnchorStyles.Left;control.Margin=Padding.Empty;
                 Button? calendarButton=null;
-                if((key is "I_LAV" or "F_LAV")&&control is TextBox dateEditor){
+                if((key is "DATA" or "I_LAV" or "F_LAV")&&control is TextBox dateEditor){
                     calendarButton=new Button{Text="",Image=ToolbarIcon("calendar",Teal),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=Teal,Cursor=Cursors.Hand,AccessibleName="Apri calendario: "+Labels[i],Margin=Padding.Empty};
                     calendarButton.FlatAppearance.BorderSize=0;calendarButton.FlatAppearance.MouseOverBackColor=Bg;
                     var dateIcon=calendarButton.Image;calendarButton.Disposed+=(s,e)=>dateIcon?.Dispose();
-                    bool isEnd=key=="F_LAV";if(isEnd)endDateButton=calendarButton;
-                    calendarButton.Click+=(s,e)=>ChooseWorkDate(dateEditor,isEnd);
-                    dateEditor.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ChooseWorkDate(dateEditor,isEnd);};
-                    fieldFrame.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left&&dateEditor.Enabled)ChooseWorkDate(dateEditor,isEnd);};
-                    dateEditor.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.F4||(e.Alt&&e.KeyCode==Keys.Down)){e.Handled=true;e.SuppressKeyPress=true;ChooseWorkDate(dateEditor,isEnd);}};
-                    dateEditor.Leave+=(s,e)=>CommitWorkDate(dateEditor,isEnd);
+                    if(key=="F_LAV")endDateButton=calendarButton;
+                    calendarButton.Click+=(s,e)=>ChooseWorkDate(dateEditor,key);
+                    dateEditor.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ChooseWorkDate(dateEditor,key);};
+                    fieldFrame.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left&&dateEditor.Enabled)ChooseWorkDate(dateEditor,key);};
+                    dateEditor.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.F4||(e.Alt&&e.KeyCode==Keys.Down)){e.Handled=true;e.SuppressKeyPress=true;ChooseWorkDate(dateEditor,key);}};
+                    dateEditor.Leave+=(s,e)=>CommitWorkDate(dateEditor,key);
                     fieldFrame.Controls.Add(calendarButton);
                 }
                 void PlaceField(){int h=control is TextBox tb?tb.PreferredHeight:((ComboBox)control).PreferredHeight;
@@ -636,12 +686,12 @@ internal sealed class MainForm:Form
             changedRubrics.Clear();
         }finally{loading=old;}
     }
-    void Populate(){loading=true;if(workerHelp!=null)workerHelp.Text="Seleziona i lavoratori presenti in cantiere.";LoadGrid("Dati_Lavoratori",model.Workers);LoadGrid("Dati_Chimici",model.Chemicals);LoadGrid("Schede",model.Jobs);LoadGrid("Rubrica_DT",model.DT);LoadGrid("Rubrica_CC",model.CC);LoadGrid("Rubrica_SUB",model.SubDirectory);foreach(var key in PosData.Keys){if(fields[key] is MoneyTextBox money)money.LoadAmount(model.Get(key));else if((key is "I_LAV" or "F_LAV")&&TryWorkDate(model.Get(key),out var date))fields[key].Text=date.ToString("dd/MM/yyyy",Italian);else fields[key].Text=model.Get(key);}committedStart=fields["I_LAV"].Text;UpdateDateControls();count.SelectedIndex=Math.Clamp(model.SubCount,0,PosData.MaxSubs);for(int i=0;i<PosData.MaxSubs;i++)subs[i].Text=model.Subs.ElementAtOrDefault(i)??"";RefreshChoices();EnableSubs();changedRubrics.Clear();loading=false;dirty=false;RefreshAllCounters();}
+    void Populate(){loading=true;ApplyCoordinatorLink(false);if(workerHelp!=null)workerHelp.Text="Seleziona i lavoratori presenti in cantiere.";LoadGrid("Dati_Lavoratori",model.Workers);LoadGrid("Dati_Chimici",model.Chemicals);LoadGrid("Schede",model.Jobs);LoadGrid("Rubrica_DT",model.DT);LoadGrid("Rubrica_CC",model.CC);LoadGrid("Rubrica_SUB",model.SubDirectory);foreach(var key in PosData.Keys){if(fields[key] is MoneyTextBox money)money.LoadAmount(model.Get(key));else if((key is "DATA" or "I_LAV" or "F_LAV")&&TryWorkDate(model.Get(key),out var date))fields[key].Text=date.ToString("dd/MM/yyyy",Italian);else fields[key].Text=model.Get(key);}ApplyCoordinatorLink(model.CspEqualsCse);committedStart=fields["I_LAV"].Text;UpdateDateControls();count.SelectedIndex=Math.Clamp(model.SubCount,0,PosData.MaxSubs);for(int i=0;i<PosData.MaxSubs;i++)subs[i].Text=model.Subs.ElementAtOrDefault(i)??"";RefreshChoices();EnableSubs();changedRubrics.Clear();loading=false;dirty=false;RefreshAllCounters();}
     List<string[]> Rows(string name,int required){var g=grids[name];var list=new List<string[]>();foreach(DataGridViewRow row in g.Rows){if(row.IsNewRow)continue;int columns=DynamicGrid(name)?4:g.Columns.Count;var cells=Enumerable.Range(0,columns).Select(i=>row.Cells[i] is DataGridViewCheckBoxCell?(Checked(row,i)?"1":"0"):CellText(row,i)).ToArray();if(DynamicGrid(name)){if(!HasData(name,row))continue;if(IsDraft(row)||!HasName(row))cells[name=="Dati_Lavoratori"?2:3]="0";if(name=="Dati_Lavoratori")cells[3]=PosData.Yes(cells[2])&&EmergencyRole(cells[1])?"1":"0";list.Add(cells);}else if(!string.IsNullOrWhiteSpace(cells[required]))list.Add(cells);}return list;}
-    void Snapshot(){foreach(var g in grids.Values)if(!g.EndEdit())throw new InvalidOperationException("Completa la modifica della cella prima del salvataggio.");SyncRubricChoices();foreach(var key in PosData.Keys)model.Fields[key]=fields[key].Text;model.SubCount=SubCount;model.Subs=subs.Select(x=>x.Text.Trim()).ToArray();model.Workers=Rows("Dati_Lavoratori",0);model.Chemicals=Rows("Dati_Chimici",0);foreach(var row in model.Chemicals){row[0]=row[0].ToUpperInvariant();row[1]=row[1].ToUpperInvariant();}model.Jobs=Rows("Schede",1);model.DT=Rows("Rubrica_DT",0);model.CC=Rows("Rubrica_CC",0);model.SubDirectory=Rows("Rubrica_SUB",0);model.Lookup();}
+    void Snapshot(){foreach(var g in grids.Values)if(!g.EndEdit())throw new InvalidOperationException("Completa la modifica della cella prima del salvataggio.");SyncRubricChoices();SyncCoordinator();model.CspEqualsCse=coordinatorsLinked;foreach(var key in PosData.Keys)model.Fields[key]=fields[key].Text;model.SubCount=SubCount;model.Subs=subs.Select(x=>x.Text.Trim()).ToArray();model.Workers=Rows("Dati_Lavoratori",0);model.Chemicals=Rows("Dati_Chimici",0);foreach(var row in model.Chemicals){row[0]=row[0].ToUpperInvariant();row[1]=row[1].ToUpperInvariant();}model.Jobs=Rows("Schede",1);model.DT=Rows("Rubrica_DT",0);model.CC=Rows("Rubrica_CC",0);model.SubDirectory=Rows("Rubrica_SUB",0);model.Lookup();}
     bool Save(bool show){try{Snapshot();model.Save(layout.State);dirty=false;status.Text="Ultimo salvataggio: "+DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");return true;}catch(Exception ex){status.Text="Salvataggio non riuscito: "+ex.Message;if(show)Error(ex.Message);return false;}}
     void Import(){using var d=new OpenFileDialog{Filter="Excel con macro (*.xlsm)|*.xlsm|Excel (*.xlsx)|*.xlsx",Title="Seleziona il tuo Generatore_POS.xlsm",InitialDirectory=layout.Root};if(d.ShowDialog()!=DialogResult.OK)return;if(MessageBox.Show("Importare tutti gli otto fogli? I dati dell'applicazione saranno sostituiti; il file Excel originale non verrà modificato.","Importa Excel",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;var imported=ExcelImport.Read(d.FileName);if(!Save(true))return;if(File.Exists(layout.State))File.Copy(layout.State,layout.State+".bak",true);model=imported;Populate();Save(true);var issues=WorkerIssues();issues.AddRange(DateAmountIssues());MessageBox.Show("Importazione completata. Verifica le selezioni prima di generare."+(issues.Count>0?"\n\n"+string.Join("\n",issues):""),"Myrtha POS");}
-    void Reset(){if(MessageBox.Show("Cancellare soltanto i dati del cantiere, come nel VBA originale? Le rubriche e le altre selezioni resteranno invariate.","Azzera",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;loading=true;foreach(var field in fields.Values)field.Text="";loading=false;committedStart="";UpdateDateControls();RefreshAllCounters();Mark();Save(true);}
+    void Reset(){if(MessageBox.Show("Cancellare soltanto i dati del cantiere, come nel VBA originale? Le rubriche e le altre selezioni resteranno invariate.","Azzera",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;loading=true;ApplyCoordinatorLink(false);foreach(var field in fields.Values)field.Text="";loading=false;committedStart="";UpdateDateControls();RefreshAllCounters();Mark();Save(true);}
     void ShowGenerationErrors(List<string> errors){
         using var dialog=new Form{Text="Impossibile generare il POS",StartPosition=FormStartPosition.CenterParent,Size=new Size(680,390),MinimumSize=new Size(500,290),BackColor=Bg,Font=Font,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false};
         var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(16)};
@@ -720,6 +770,38 @@ internal sealed class MainForm:Form
     }
     static void OpenFolder(string p)=>Process.Start(new ProcessStartInfo(p){UseShellExecute=true});
     static void Error(string s)=>MessageBox.Show(s,"Myrtha POS",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+}
+
+// Campi di sole cifre: conservare gli zeri iniziali, senza conversioni numeriche.
+// Eventuali valori non conformi caricati da vecchi archivi o Excel restano visibili e vanno corretti prima del POS.
+internal sealed class DigitsTextBox:TextBox
+{
+    internal static bool Valid(string value)=>value.All(c=>c>='0'&&c<='9');
+    public DigitsTextBox(){ImeMode=ImeMode.Disable;}
+    protected override void OnTextChanged(EventArgs e){ForeColor=Valid(Text)?Color.FromArgb(20,54,72):Color.Firebrick;base.OnTextChanged(e);}
+    protected override void OnKeyPress(KeyPressEventArgs e){
+        if(!char.IsControl(e.KeyChar)&&(e.KeyChar<'0'||e.KeyChar>'9')){e.Handled=true;System.Media.SystemSounds.Beep.Play();}
+        base.OnKeyPress(e);
+    }
+    void PasteDigits(){
+        if(ReadOnly)return;
+        try{
+            if(Clipboard.ContainsText()){
+                string text=Clipboard.GetText();
+                if(Valid(text))SelectedText=text;
+                else MessageBox.Show(FindForm(),"Sono ammesse soltanto le cifre da 0 a 9, senza spazi o altri caratteri.","Valore non valido",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+        }catch(System.Runtime.InteropServices.ExternalException){System.Media.SystemSounds.Beep.Play();}
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(keyData==(Keys.Control|Keys.V)||keyData==(Keys.Shift|Keys.Insert)){PasteDigits();return true;}
+        return base.ProcessCmdKey(ref msg,keyData);
+    }
+    protected override void WndProc(ref Message m){
+        const int Paste=0x0302;
+        if(m.Msg==Paste){PasteDigits();return;}
+        base.WndProc(ref m);
+    }
 }
 
 // Controllo importi: i punti sono solo separatori di migliaia, mai separatori decimali.

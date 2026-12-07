@@ -9,6 +9,7 @@ internal sealed class PosData
     public Dictionary<string,string> Fields {get;set;} = new(StringComparer.OrdinalIgnoreCase);
     public const int MaxSubs=9;
     public int SubCount {get;set;}
+    public bool CspEqualsCse {get;set;} // Assente nei vecchi archivi: false per default.
     public string[] Subs {get;set;} = new string[MaxSubs];
     public List<string[]> Workers {get;set;} = new();
     public List<string[]> Chemicals {get;set;} = new();
