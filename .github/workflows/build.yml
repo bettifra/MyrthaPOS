@@ -15,6 +15,12 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Compila e pubblica
         run: dotnet publish MyrthaPOS/MyrthaPOS.csproj -c Release -r win-x64 --self-contained true -o portable
+      - name: Test automatici dati e migrazione
+        shell: pwsh
+        run: |
+          $test = Start-Process -FilePath (Resolve-Path "portable/MyrthaPOS.exe").Path -ArgumentList '--self-test' -Wait -PassThru
+          if (Test-Path 'portable/self-test.txt') { Get-Content 'portable/self-test.txt'; Remove-Item 'portable/self-test.txt' }
+          if ($test.ExitCode -ne 0) { throw "Test automatici non superati: $($test.ExitCode)" }
       - name: Prepara cartelle
         shell: pwsh
         run: |
@@ -25,6 +31,6 @@ jobs:
           Copy-Item LEGGIMI.txt portable/LEGGIMI.txt
       - uses: actions/upload-artifact@v6
         with:
-          name: MyrthaPOS-Beta-0.7-portable-win-x64
+          name: MyrthaPOS-Beta-0.8-portable-win-x64
           path: portable/
           if-no-files-found: error
