@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){if(args.Contains("--self-test",StringComparer.Ordinal)){Environment.ExitCode=SelfTests.Run();return;}ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.8 - FIX 2 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){if(args.Contains("--self-test",StringComparer.Ordinal)){Environment.ExitCode=SelfTests.Run();return;}ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.8 - FIX 3 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
@@ -233,7 +233,7 @@ internal sealed class MainForm:Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=UiTheme.Font(22,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
         var headingDetails=new Label{Dock=DockStyle.Fill,Text="Generatore di piani operativi di sicurezza",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.8 - FIX 2",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.8 - FIX 3",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -247,11 +247,11 @@ internal sealed class MainForm:Form
         AddButton(bar,"Importa Excel",Import,icon:"excel",height:60);AddButton(bar,"Nuovo POS",Reset,icon:"erase",height:60);AddButton(bar,"Archivio POS",ShowArchive,icon:"folder",height:60);
         rubricButton=AddButton(bar,"Rubrica",ToggleRubric,icon:"book",height:60);
         AddButton(bar,"Logo",ShowLogoSettings,icon:"logo",height:60);AddButton(bar,"Genera POS Word",Generate,true,"word",height:60);
-        nav.Padding=new Padding(12,4,12,6);nav.BackColor=Bg;rubricNav.BackColor=UiTheme.Selection;rubricNav.Visible=false;host.BackColor=Bg;
+        nav.Padding=new Padding(12,4,12,6);nav.BackColor=Bg;rubricNav.BackColor=UiTheme.RubricSelection;rubricNav.Visible=false;host.BackColor=Bg;
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=UiTheme.Selection,ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.8 - FIX 2",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.8 - FIX 3",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         var normalHeading=heading.Font;var normalDescription=headingDetails.Font;var normalName=projectName.Font;var normalDetails=projectDetails.Font;var normalVersion=version.Font;var normalFooter=footerVersion.Font;
         var normalTabFont=UiTheme.Font(13,FontStyle.Bold);
@@ -341,7 +341,7 @@ internal sealed class MainForm:Form
     void SetRubricOpen(bool open){
         if(rubricOpen==open)return;
         rubricOpen=open;rubricNav.Visible=open;
-        if(rubricButton!=null){rubricButton.BackColor=open?Teal:Color.White;rubricButton.ForeColor=open?Color.White:Navy;
+        if(rubricButton!=null){rubricButton.RubricStyle=open;rubricButton.BackColor=open?UiTheme.RubricAccent:Color.White;rubricButton.ForeColor=open?Color.White:Navy;
             var previous=rubricButton.Image;rubricButton.Image=ToolbarIcon("book",rubricButton.ForeColor);previous?.Dispose();rubricButton.Invalidate();}
         fitBars?.Invoke();
     }
@@ -373,7 +373,10 @@ internal sealed class MainForm:Form
         FitLogo();
     }
     void SetNavAppearance(string key,RoundedButton button,bool selected){
-        button.BackColor=selected?Teal:Color.White;button.ForeColor=selected?Color.White:Navy;
+        if(IsRubric(key)){
+            button.RubricStyle=true;button.BackColor=selected?UiTheme.RubricAccent:UiTheme.RubricIdle;
+            button.ForeColor=selected?Color.White:UiTheme.RubricDark;
+        }else{button.BackColor=selected?Teal:Color.White;button.ForeColor=selected?Color.White:Navy;}
         if(CardIcons.TryGetValue(key,out var icon)){var old=button.Image;button.Image=ToolbarIcon(icon,selected?Color.White:Teal);old?.Dispose();}
         button.Invalidate();
     }
@@ -515,6 +518,7 @@ internal sealed class MainForm:Form
         t.Controls.Add(l);pages.Add(name,t);host.Controls.Add(t);
         bool card=!IsRubric(name);var f=UiTheme.Font(13,FontStyle.Bold);var b=new RoundedButton{Text=TabTitles[name],Font=f,Height=card?Math.Max(92,36+f.Height+Font.Height+16):Math.Max(48,f.Height+20),Width=card?170:TextRenderer.MeasureText(TabTitles[name],f).Width+40,BackColor=Color.White,ForeColor=Navy,Margin=new Padding(4),AccessibleName=TabTitles[name],CardMode=card};
         if(card){b.Subtitle="";b.Image=ToolbarIcon(CardIcons[name],Teal);}
+        else{l.ForeColor=UiTheme.RubricDark;SetNavAppearance(name,b,false);}
         hints.SetToolTip(b,TabTitles[name]);b.Click+=(s,e)=>ShowPage(name);navButtons.Add(name,b);(IsRubric(name)?rubricNav:nav).Controls.Add(b);return t;
     }
     // Il calendario scrive nel TextBox esistente: importazione, reset, archivio e motore Word restano compatibili.
@@ -717,6 +721,7 @@ internal sealed class MainForm:Form
         // Modalita di ridimensionamento gia utilizzata nella Beta 0.4.
         g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
         g.AlternatingRowsDefaultCellStyle.BackColor=UiTheme.Alternate;g.DefaultCellStyle.SelectionBackColor=UiTheme.Selection;g.DefaultCellStyle.SelectionForeColor=Navy;
+        if(IsRubric(name))UiTheme.StyleRubricGrid(g);
         bool dynamicTable=DynamicGrid(name),workers=name=="Dati_Lavoratori";
         for(int i=0;i<columns.Length;i++){
             DataGridViewColumn c=checks.Contains(i)?new DataGridViewCheckBoxColumn{ThreeState=false}:workers&&i==1?new DataGridViewComboBoxColumn{DisplayStyle=DataGridViewComboBoxDisplayStyle.ComboBox,FlatStyle=FlatStyle.Flat}:new DataGridViewTextBoxColumn();
@@ -831,13 +836,21 @@ internal sealed class MainForm:Form
         g.Parent!.BringToFront();FitColumns();
     }
     void BuildDynamicControls(Panel page,DataGridView g,string name){
-        bool workers=name=="Dati_Lavoratori";
+        bool workers=name=="Dati_Lavoratori",roles=name=="Rubrica_MANSIONI";
         var header=page.Controls.OfType<Label>().First();if(workers)workerHelp=header;page.Controls.Remove(header);
         var toolsRow=new TableLayoutPanel{Dock=DockStyle.Top,Height=58,ColumnCount=2,RowCount=1,BackColor=Bg,Margin=Padding.Empty};toolsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));toolsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));toolsRow.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.Dock=DockStyle.Fill;header.Margin=Padding.Empty;toolsRow.Controls.Add(header,0,0);
         var toolbar=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,BackColor=Bg,Padding=new Padding(0,0,0,2),Margin=Padding.Empty};
         if(workers||name=="Dati_Chimici"){AddButton(toolbar,"Deseleziona tutti",()=>BulkSelect(name,false),height:44);AddButton(toolbar,"Seleziona tutti",()=>BulkSelect(name,true),height:44);if(workers){AddButton(toolbar,"Personale",()=>ShowPage("Rubrica_PERSONALE"),height:44);AddButton(toolbar,"Nuova mansione",()=>EditRole(),height:44);}}else if(name is "Rubrica_PERSONALE" or "Rubrica_SUB")AddButton(toolbar,name=="Rubrica_PERSONALE"?"Aggiungi lavoratore":"Aggiungi subappaltatore",()=>{CompactDynamic(name);var row=g.Rows.Cast<DataGridViewRow>().First(IsDraft);g.CurrentCell=row.Cells[0];g.BeginEdit(true);},height:44);
+        if(roles){
+            AddButton(toolbar,"Aggiungi mansione",()=>EditRole(),true,height:44);
+            AddButton(toolbar,"Rinomina",()=>{if(g.CurrentRow is { } row&&!IsDraft(row)&&!ProtectedRole(CellText(row,0)))EditRole(CellText(row,0));},height:44);
+        }
+        if(IsRubric(name))foreach(RoundedButton b in toolbar.Controls){
+            b.RubricStyle=true;b.BackColor=b.ForeColor==Color.White||(!roles&&b.Text.StartsWith("Aggiungi",StringComparison.Ordinal))?UiTheme.RubricAccent:UiTheme.RubricIdle;
+            b.ForeColor=b.BackColor==UiTheme.RubricAccent?Color.White:UiTheme.RubricDark;b.Invalidate();
+        }
         toolsRow.Controls.Add(toolbar,1,0);page.Controls.Add(toolsRow);toolsRow.SendToBack();
-        var toolbarNames=toolbar.Controls.Cast<RoundedButton>().Select(b=>b.Text).ToArray();bool fittingTools=false;void FitTools(){if(fittingTools||toolsRow.ClientSize.Width<200)return;fittingTools=true;toolsRow.SuspendLayout();try{var buttons=toolbar.Controls.Cast<RoundedButton>().ToArray();int commandWidth=buttons.Select((b,i)=>TextRenderer.MeasureText(toolbarNames[i],b.Font).Width+48).Sum();bool narrow=commandWidth>toolsRow.ClientSize.Width-10;for(int i=0;i<buttons.Length;i++){var b=buttons[i];b.Text=narrow?toolbarNames[i] switch{"Seleziona tutti"=>"Tutti","Deseleziona tutti"=>"Nessuno","Aggiungi lavoratore"=>"Aggiungi","Aggiungi subappaltatore"=>"Aggiungi",_=>toolbarNames[i]}:toolbarNames[i];hints.SetToolTip(b,toolbarNames[i]);b.Width=Math.Min(Math.Max(1,toolsRow.ClientSize.Width/Math.Max(1,buttons.Length)-10),TextRenderer.MeasureText(b.Text,b.Font).Width+40);}commandWidth=buttons.Sum(b=>b.Width+b.Margin.Horizontal);int capWidth=TextRenderer.MeasureText(header.Text,header.Font).Width+12;bool wrap=commandWidth+capWidth>toolsRow.ClientSize.Width;toolsRow.RowCount=2;if(toolsRow.RowStyles.Count<2)toolsRow.RowStyles.Add(new RowStyle(SizeType.Absolute,0));toolsRow.SetColumnSpan(header,1);toolsRow.SetColumnSpan(toolbar,1);toolsRow.SetCellPosition(header,new TableLayoutPanelCellPosition(0,0));toolsRow.SetCellPosition(toolbar,new TableLayoutPanelCellPosition(wrap?0:1,wrap?1:0));if(wrap){toolsRow.SetColumnSpan(header,2);toolsRow.SetColumnSpan(toolbar,2);}int bh=Math.Max(46,Font.Height+20);int hh=Math.Max(36,header.Font.Height+12);toolsRow.RowStyles[0].SizeType=SizeType.Absolute;toolsRow.RowStyles[0].Height=wrap?hh:bh+10;toolsRow.RowStyles[1].SizeType=SizeType.Absolute;toolsRow.RowStyles[1].Height=wrap?bh+10:0;toolsRow.Height=(int)(toolsRow.RowStyles[0].Height+toolsRow.RowStyles[1].Height);foreach(var b in buttons)b.Height=bh;}finally{toolsRow.ResumeLayout(true);fittingTools=false;}}toolsRow.SizeChanged+=(s,e)=>FitTools();FitTools();
+        var toolbarNames=toolbar.Controls.Cast<RoundedButton>().Select(b=>b.Text).ToArray();bool fittingTools=false;void FitTools(){if(fittingTools||toolsRow.ClientSize.Width<200)return;fittingTools=true;toolsRow.SuspendLayout();try{var buttons=toolbar.Controls.Cast<RoundedButton>().ToArray();int commandWidth=buttons.Select((b,i)=>TextRenderer.MeasureText(toolbarNames[i],b.Font).Width+48).Sum();bool narrow=commandWidth>toolsRow.ClientSize.Width-10;for(int i=0;i<buttons.Length;i++){var b=buttons[i];b.Text=narrow?toolbarNames[i] switch{"Seleziona tutti"=>"Tutti","Deseleziona tutti"=>"Nessuno","Aggiungi lavoratore"=>"Aggiungi","Aggiungi subappaltatore"=>"Aggiungi","Aggiungi mansione"=>"Aggiungi",_=>toolbarNames[i]}:toolbarNames[i];hints.SetToolTip(b,toolbarNames[i]);b.Width=Math.Min(Math.Max(1,toolsRow.ClientSize.Width/Math.Max(1,buttons.Length)-10),TextRenderer.MeasureText(b.Text,b.Font).Width+40);}commandWidth=buttons.Sum(b=>b.Width+b.Margin.Horizontal);int capWidth=TextRenderer.MeasureText(header.Text,header.Font).Width+12;bool wrap=commandWidth+capWidth>toolsRow.ClientSize.Width;toolsRow.RowCount=2;if(toolsRow.RowStyles.Count<2)toolsRow.RowStyles.Add(new RowStyle(SizeType.Absolute,0));toolsRow.SetColumnSpan(header,1);toolsRow.SetColumnSpan(toolbar,1);toolsRow.SetCellPosition(header,new TableLayoutPanelCellPosition(0,0));toolsRow.SetCellPosition(toolbar,new TableLayoutPanelCellPosition(wrap?0:1,wrap?1:0));if(wrap){toolsRow.SetColumnSpan(header,2);toolsRow.SetColumnSpan(toolbar,2);}int bh=Math.Max(46,Font.Height+20);int hh=Math.Max(36,header.Font.Height+12);toolsRow.RowStyles[0].SizeType=SizeType.Absolute;toolsRow.RowStyles[0].Height=wrap?hh:bh+10;toolsRow.RowStyles[1].SizeType=SizeType.Absolute;toolsRow.RowStyles[1].Height=wrap?bh+10:0;toolsRow.Height=(int)(toolsRow.RowStyles[0].Height+toolsRow.RowStyles[1].Height);foreach(var b in buttons)b.Height=bh;}finally{toolsRow.ResumeLayout(true);fittingTools=false;}}toolsRow.SizeChanged+=(s,e)=>FitTools();FitTools();
         if(name=="Dati_Chimici"){var searchBar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(48,Font.Height+22),WrapContents=false,Padding=new Padding(0,4,0,4),Margin=Padding.Empty};var filter=new TextBox{Width=280,PlaceholderText="Cerca sostanza o produttore…",Font=UiTheme.Font(12)};var only=new CheckBox{Text="Solo selezionati",AutoSize=true,Margin=new Padding(12,6,0,0),ForeColor=Navy};searchBar.Controls.Add(filter);searchBar.Controls.Add(only);page.Controls.Add(searchBar);searchBar.SendToBack();void Filter(){if(IsDisposed||g.IsDisposed||!g.EndEdit())return;g.CurrentCell=null;foreach(DataGridViewRow row in g.Rows){row.Visible=IsDraft(row)||((!only.Checked||Checked(row,3))&&Enumerable.Range(0,3).Any(i=>CellText(row,i).Contains(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)));}}refreshChemicalFilter=Filter;filter.TextChanged+=(s,e)=>Filter();only.CheckedChanged+=(s,e)=>Filter();g.CellValueChanged+=(s,e)=>{if(!loading&&!updatingDynamic&&only.Checked&&e.RowIndex>=0&&e.ColumnIndex==3)BeginInvoke(new Action(Filter));};g.RowsAdded+=(s,e)=>{if(!loading&&only.Checked)BeginInvoke(new Action(Filter));};}
 
         if(workers){
@@ -879,7 +892,7 @@ internal sealed class MainForm:Form
         }else if(name=="Dati_Chimici"){chemicalSummary=new Label{Dock=DockStyle.Bottom,Height=38,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty};page.Controls.Add(chemicalSummary);chemicalSummary.SendToBack();}
         // Ordine Z esplicito: didascalia e toolbar Top, riepilogo Bottom, frame Fill per ultimo.
         var frame=g.Parent!;frame.BringToFront();
-        if(workers)return;
+        if(workers||roles)return;
         WireActionColumn(g,DataColumns(name),row=>{if(IsDraft(row)){if(!HasName(row)){g.CurrentCell=row.Cells[0];g.BeginEdit(true);return;}CompactDynamic(name);}else DeleteDynamic(name,row);});
     }
     void WireActionColumn(DataGridView g,int actionIndex,Action<DataGridViewRow> action,Func<DataGridViewRow,bool>? locked=null){
@@ -889,7 +902,8 @@ internal sealed class MainForm:Form
             bool draft=IsDraft(row);int size=Math.Max(1,Math.Min(Math.Max(draft?30:28,(int)Math.Round((draft?30:28)*g.DeviceDpi/96f)),Math.Min(b.Width-10,b.Height-8)));
             var state=gr.Save();try{
                 gr.SmoothingMode=SmoothingMode.AntiAlias;gr.TranslateTransform(b.X+(b.Width-size)/2f,b.Y+(b.Height-size)/2f);gr.ScaleTransform(size/24f,size/24f);
-                using var pen=new Pen(draft?Teal:Color.FromArgb(54,85,101),2f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
+                bool rubric=IsRubric(g.Parent?.Parent?.Name??"");
+                using var pen=new Pen(rubric?(draft?UiTheme.RubricAccent:UiTheme.RubricDark):(draft?Teal:Color.FromArgb(54,85,101)),2f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
                 if(draft){gr.DrawLine(pen,3,12,21,12);gr.DrawLine(pen,12,3,12,21);}
                 else if(locked?.Invoke(row)==true){gr.DrawArc(pen,7,2,10,12,180,180);gr.DrawRectangle(pen,5,9,14,12);gr.DrawLine(pen,12,13,12,17);}
                 else{gr.DrawLine(pen,2,5,22,5);gr.DrawLines(pen,new[]{new Point(8,5),new Point(8,2),new Point(16,2),new Point(16,5)});gr.DrawLines(pen,new[]{new Point(5,5),new Point(6,22),new Point(18,22),new Point(19,5)});gr.DrawLine(pen,10,9,10,18);gr.DrawLine(pen,14,9,14,18);}
@@ -1030,12 +1044,12 @@ internal sealed class MainForm:Form
         list.SelectionChanged+=(s,e)=>History();history.SelectionChanged+=(s,e)=>Buttons();search.TextChanged+=(s,e)=>Filter();Filter();dialog.ShowDialog(this);
     }
     void BuildRolesPage(){
-        var page=Page("Rubrica_MANSIONI","Mansioni aziendali · Le varianti emergenze vengono create automaticamente.");
-        var toolbar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=Math.Max(60,Font.Height+30),FlowDirection=FlowDirection.RightToLeft,WrapContents=false};page.Controls.Add(toolbar);
-        var g=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,BackgroundColor=Color.White};roleGrid=g;UiTheme.StyleGrid(g);g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
+        var page=Page("Rubrica_MANSIONI","Mansioni aziendali");
+        hints.SetToolTip(page.Controls.OfType<Label>().First(),"Le varianti con addetto alle emergenze vengono create automaticamente.");
+        var g=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,BackgroundColor=Color.White};roleGrid=g;UiTheme.StyleGrid(g);UiTheme.StyleRubricGrid(g);g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
         g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Mansione",FillWeight=45,SortMode=DataGridViewColumnSortMode.NotSortable});g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Variante automatica",FillWeight=55,SortMode=DataGridViewColumnSortMode.NotSortable});g.Columns.Add(new DataGridViewButtonColumn{HeaderText="",AutoSizeMode=DataGridViewAutoSizeColumnMode.None,Width=ActionColumnWidth(g),FlatStyle=FlatStyle.Flat});
         var frame=new RoundedPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};frame.Controls.Add(g);page.Controls.Add(frame);frame.BringToFront();
-        AddButton(toolbar,"Aggiungi mansione",()=>EditRole(),true,height:44);AddButton(toolbar,"Rinomina",()=>{if(g.CurrentRow is { } row&&!IsDraft(row)&&!ProtectedRole(CellText(row,0)))EditRole(CellText(row,0));},height:44);
+        BuildDynamicControls(page,g,"Rubrica_MANSIONI");
         WireActionColumn(g,2,row=>{if(IsDraft(row))EditRole();else DeleteRole(CellText(row,0));},row=>!IsDraft(row)&&ProtectedRole(CellText(row,0)));
         RefreshRoleGrid();
     }
@@ -1049,7 +1063,8 @@ internal sealed class MainForm:Form
         var entry=new TextBox{Dock=DockStyle.Fill,Text=oldRole??"",MaxLength=150,PlaceholderText="Es. Muratore"};body.Controls.Add(entry,0,1);
         var preview=new Label{Dock=DockStyle.Fill,ForeColor=Navy,BackColor=Color.White,Padding=new Padding(10)};body.Controls.Add(preview,0,2);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};body.Controls.Add(actions,0,3);
-        string name="";bool valid=false;var ok=AddButton(actions,"Conferma",()=>{if(valid)dialog.DialogResult=DialogResult.OK;},true,height:44);AddButton(actions,"Annulla",()=>dialog.Close(),height:44);dialog.AcceptButton=ok;
+        string name="";bool valid=false;var ok=AddButton(actions,"Conferma",()=>{if(valid)dialog.DialogResult=DialogResult.OK;},true,height:44);var cancel=AddButton(actions,"Annulla",()=>dialog.Close(),height:44);dialog.AcceptButton=ok;
+        if(IsRubric(active)){ok.RubricStyle=true;ok.BackColor=UiTheme.RubricAccent;cancel.RubricStyle=true;cancel.BackColor=UiTheme.RubricIdle;cancel.ForeColor=UiTheme.RubricDark;preview.ForeColor=UiTheme.RubricDark;}
         void Preview(){name=PersonnelRules.NormalizeBase(entry.Text);bool duplicate=PersonnelRules.BaseRoles(catalog).Any(x=>x.Equals(name,StringComparison.OrdinalIgnoreCase)&&!x.Equals(oldRole,StringComparison.OrdinalIgnoreCase));valid=PersonnelRules.ValidCustom(name)&&!duplicate&&PersonnelRules.Group(name).Length==0;ok.Enabled=valid;preview.Text=duplicate?"Mansione già presente.":PersonnelRules.Group(name).Length>0?"Direttore tecnico e capocantiere sono mansioni protette. Utilizza le voci predefinite.":!valid?"Inserisci solo la mansione di base, senza la dicitura addetto alle emergenze.":"Voci disponibili nel menu:\n"+name+"\n"+PersonnelRules.WithEmergency(name,true);}
         entry.TextChanged+=(a,b)=>Preview();Preview();if(dialog.ShowDialog(this)!=DialogResult.OK||!valid)return;
         if(name.Length>0)name=char.ToUpper(name[0],Italian)+name[1..];
@@ -1280,13 +1295,17 @@ internal sealed class RoundedButton:Button
     public bool CompactCard{get;set;}
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool CompactToolbar{get;set;}
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool RubricStyle{get;set;}
     bool hovering;
     protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hovering=true;Invalidate();}
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hovering=false;Invalidate();}
     public RoundedButton(){Cursor=Cursors.Hand;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);UseVisualStyleBackColor=false;}
     protected override void OnPaint(PaintEventArgs e){if(Width<3||Height<3)return;var g=e.Graphics;g.Clear(Parent?.BackColor??Color.White);g.SmoothingMode=SmoothingMode.AntiAlias;using var path=RoundedGeometry.Path(new Rectangle(0,0,Width-1,Height-1),CardMode?12:8);
-        bool selected=ForeColor==Color.White;Color fill=!Enabled?Color.FromArgb(237,241,243):hovering&&Enabled?(selected?Color.FromArgb(0,110,140):Color.FromArgb(240,248,251)):BackColor;
-        using var brush=new SolidBrush(fill);using var pen=new Pen(selected?BackColor:Color.FromArgb(165,190,201));g.FillPath(brush,path);g.DrawPath(pen,path);
+        bool selected=ForeColor==Color.White;
+        Color hover=RubricStyle?(selected?UiTheme.RubricDark:UiTheme.RubricSelection):(selected?Color.FromArgb(0,110,140):Color.FromArgb(240,248,251));
+        Color fill=!Enabled?Color.FromArgb(237,241,243):hovering?hover:BackColor;
+        using var brush=new SolidBrush(fill);using var pen=new Pen(!Enabled?Color.FromArgb(165,190,201):selected?BackColor:RubricStyle?UiTheme.RubricAccent:Color.FromArgb(165,190,201));g.FillPath(brush,path);g.DrawPath(pen,path);
         if(CardMode&&CompactCard){
             var flagsCompact=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix;
             int x=8,titleHeight=Font.Height+4;
