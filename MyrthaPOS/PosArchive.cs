@@ -11,7 +11,7 @@ internal sealed class PosRevision
     public string WordFile {get;set;}="";
     public string DataFile {get;set;}="";
     public DateTime GeneratedAt {get;set;}
-    public string Version {get;set;}="0.7";
+    public string Version {get;set;}="0.8";
     public int? BaseRevision {get;set;}
     public string Display=>Number.ToString("D2",CultureInfo.InvariantCulture);
 }
@@ -62,10 +62,11 @@ internal static class PosArchive
         if(!string.IsNullOrEmpty(data.ProjectId)&&entry==null)throw new InvalidDataException("Cantiere archiviato non trovato. Ripristina la cartella originale o avvia un nuovo cantiere.");
         if(!TryRevision(data.Get("REVISIONE"),out int number))throw new InvalidDataException("Numero revisione non valido (0-999999).");
         if(string.IsNullOrWhiteSpace(data.Get("REV_DESC")))throw new InvalidDataException("Inserisci la descrizione della revisione.");
-        if(!DateTime.TryParseExact(data.Get("DATA"),"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))throw new InvalidDataException("Data POS non valida.");
+        if(!DateTime.TryParseExact(data.Get("DATA"),"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var issueDate))throw new InvalidDataException("Data POS non valida.");
         string name=data.Get("NOME_CANTIERE").Trim();string safe=SafeName(name);
         var project=entry?.Project??new PosProject{Id=Guid.NewGuid().ToString("D"),Index=existing.Select(x=>x.Project.Index).DefaultIfEmpty(0).Max()+1};
         if(project.Revisions.Count>0&&number<=project.Revisions.Max(x=>x.Number))throw new InvalidDataException("La revisione deve essere successiva all'ultima archiviata.");
+        if(project.Revisions.Count>0&&DateTime.TryParseExact(project.Revisions.Last().Date,"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var previousDate)&&issueDate<previousDate)throw new InvalidDataException("La data della revisione non può precedere quella dell’ultima revisione archiviata.");
         string folder=entry?.Folder??Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);
         while(entry==null&&Directory.Exists(folder)){project.Index++;folder=Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);}
         var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision};
@@ -96,13 +97,13 @@ internal static class PosCatalog
 {
     public static string PathFor(Layout l)=>Path.Combine(Path.GetDirectoryName(l.State)!,"rubriche_generali.json");
     static IEnumerable<(List<string[]> General,List<string[]> Work,List<string[]> Before,int Key,int[] Local)> Sets(PosData g,PosData w,PosData b){
-        yield return(g.Workers,w.Workers,b.Workers,0,new[]{2,3});yield return(g.Chemicals,w.Chemicals,b.Chemicals,0,new[]{3});yield return(g.Jobs,w.Jobs,b.Jobs,1,new[]{0,2});
-        yield return(g.DT,w.DT,b.DT,0,Array.Empty<int>());yield return(g.CC,w.CC,b.CC,0,Array.Empty<int>());yield return(g.SubDirectory,w.SubDirectory,b.SubDirectory,0,Array.Empty<int>());
+        yield return(g.Chemicals,w.Chemicals,b.Chemicals,0,new[]{3});yield return(g.Jobs,w.Jobs,b.Jobs,1,new[]{0,2});
+        yield return(g.SubDirectory,w.SubDirectory,b.SubDirectory,0,Array.Empty<int>());
     }
     static string Key(string[] a,int i)=>PosData.Cell(a,i).Trim();
     static string[] Strip(string[] a,int[] local,bool comparison=false){var b=(string[])a.Clone();foreach(int i in local)if(i<b.Length&&(comparison||!(local.Length==2&&local[0]==0&&i==2)))b[i]="0";return b;}
     static bool Same(string[] a,string[] b,int[] local)=>Strip(a,local,true).SequenceEqual(Strip(b,local,true),StringComparer.Ordinal);
-    public static PosData From(PosData p){var g=PosData.Empty();g.Fields.Clear();foreach(var (general,work,_,key,local) in Sets(g,p,p))foreach(var row in work.Where(x=>Key(x,key).Length>0))general.Add(Strip(row,local));return g;}
+    public static PosData From(PosData p){PersonnelRules.Migrate(p);var g=PosData.Empty();g.PersonnelMigrated=true;g.Personnel=p.Personnel.Select(x=>(string[])x.Clone()).ToList();g.Fields.Clear();foreach(var (general,work,_,key,local) in Sets(g,p,p))foreach(var row in work.Where(x=>Key(x,key).Length>0))general.Add(Strip(row,local));return g;}
     public static bool ApplyEdits(PosData global,PosData work,PosData before){
         bool changed=false;
         foreach(var (general,rows,old,key,local) in Sets(global,work,before)){
@@ -118,14 +119,18 @@ internal static class PosCatalog
         return changed;
     }
     public static PosData ForNew(PosData work,PosData global){
-        var result=PosData.Empty();
+        var result=PosData.Empty();result.PersonnelMigrated=true;PersonnelRules.MergeWorkers(result,global.Personnel);
         foreach(var (general,rows,old,key,local) in Sets(global,result,work)){
             foreach(var entry in general){var row=(string[])entry.Clone();var prior=old.FirstOrDefault(x=>Key(x,key).Equals(Key(row,key),StringComparison.OrdinalIgnoreCase));if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
         }
         return result;
     }
     public static PosData ForRevision(PosData historic,PosData global){
-        var result=historic.Clone();
+        var result=historic.Clone();PersonnelRules.Migrate(result);
+        result.Workers.RemoveAll(x=>!PosData.Yes(PosData.Cell(x,2))&&!global.Personnel.Any(person=>PosData.Cell(person,3)==PosData.Cell(x,4)));
+        result.Personnel.RemoveAll(x=>!result.Workers.Any(w=>PosData.Cell(w,4)==PosData.Cell(x,3)&&PosData.Yes(PosData.Cell(w,2))));
+        PersonnelRules.MergeWorkers(result,global.Personnel);
+        foreach(var w in result.Workers.Where(x=>!PosData.Yes(PosData.Cell(x,2)))){var person=result.Personnel.FirstOrDefault(x=>PosData.Cell(x,3)==PosData.Cell(w,4));if(person!=null)w[0]=person[0];}
         foreach(var (general,work,_,key,local) in Sets(global,result,result)){
             // Mantiene i dati storici effettivamente utilizzati; le voci non utilizzate seguono il catalogo corrente.
             bool WasUsed(string[] row){

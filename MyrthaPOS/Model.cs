@@ -18,6 +18,9 @@ internal sealed class PosData
     public List<string[]> Workers {get;set;} = new();
     public List<string[]> Chemicals {get;set;} = new();
     public List<string[]> Jobs {get;set;} = new();
+    public List<string[]> Personnel {get;set;} = new(); // Nome, telefono, email, ID stabile
+    public bool PersonnelMigrated {get;set;}
+    public List<string> MigrationNotes {get;set;}=new();
     public List<string[]> DT {get;set;} = new();
     public List<string[]> CC {get;set;} = new();
     public List<string[]> SubDirectory {get;set;} = new();
@@ -30,7 +33,14 @@ internal sealed class PosData
     public string Get(string k)=> Fields.TryGetValue(k,out var v)?v??"":"";
     public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));File.Move(tmp,file,true);}
     public static PosData Load(string file)=>JsonSerializer.Deserialize<PosData>(File.ReadAllText(file))??throw new InvalidDataException("Archivio non valido.");
-    public void Lookup(){foreach(var (key,rows) in new[]{("DT",DT),("CC",CC)}){var r=rows.FirstOrDefault(x=>string.Equals(Cell(x,0),Get("NOME_"+key),StringComparison.OrdinalIgnoreCase));Fields["TEL_"+key]=r==null?"":Cell(r,1);Fields["EMAIL_"+key]=r==null?"":Cell(r,2);}}
+    public void Lookup(){
+        if(!PersonnelMigrated){foreach(var (key,rows) in new[]{("DT",DT),("CC",CC)}){var r=rows.FirstOrDefault(x=>string.Equals(Cell(x,0),Get("NOME_"+key),StringComparison.OrdinalIgnoreCase));if(r!=null){Fields["TEL_"+key]=Cell(r,1);Fields["EMAIL_"+key]=Cell(r,2);}}return;}
+        foreach(var key in new[]{"DT","CC"}){
+            var matches=Workers.Where(x=>Yes(Cell(x,2))&&PersonnelRules.Group(Cell(x,1))==key).ToList();
+            var w=matches.Count==1?matches[0]:null;var r=w==null?null:Personnel.FirstOrDefault(x=>Cell(x,3)==Cell(w,4));
+            Fields["NOME_"+key]=w==null?"":Cell(w,0);Fields["TEL_"+key]=r==null?"":Cell(r,1);Fields["EMAIL_"+key]=r==null?"":Cell(r,2);
+        }
+    }
 }
 internal sealed class Layout
 {
@@ -66,7 +76,6 @@ internal static class ExcelImport
             data.Fields[key]=v;}
         var sub=ReadSheet("Dati_Sub");data.Subs=Enumerable.Range(2,4).Select(i=>Get(sub,"B"+i)).Concat(Enumerable.Repeat("",PosData.MaxSubs-4)).ToArray();data.SubCount=int.TryParse(Get(sub,"B1"),out var n)?Math.Clamp(n,0,4):data.Subs.Count(s=>!string.IsNullOrWhiteSpace(s));
         data.Workers=Rows("Dati_Lavoratori",4);data.Chemicals=Rows("Dati_Chimici",4);data.Jobs=Rows("Schede",4,1);data.DT=Rows("Rubrica_DT",3);data.CC=Rows("Rubrica_CC",3);data.SubDirectory=Rows("Rubrica_SUB",10);
-        foreach(var w in data.Workers)if(!PosData.Yes(w[2]))w[3]="0";
-        data.Lookup();return data;
+        PersonnelRules.Migrate(data);data.Lookup();return data;
     }
 }

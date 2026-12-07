@@ -7,12 +7,13 @@ using System.Windows.Forms;
 namespace MyrthaPOS;
 internal static class Program
 {
-    [STAThread] static void Main(string[] args){ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.7 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    [STAThread] static void Main(string[] args){if(args.Contains("--self-test",StringComparer.Ordinal)){Environment.ExitCode=SelfTests.Run();return;}ApplicationConfiguration.Initialize();try{Application.Run(new MainForm());}catch(Exception e){MessageBox.Show(e.ToString(),"MyrthaPOS Beta 0.8 - Dettagli errore",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
 }
 internal sealed class MainForm:Form
 {
     readonly Layout layout=new(AppContext.BaseDirectory); PosData model=PosData.Empty();
     PosData catalog=PosData.Empty(),catalogBaseline=PosData.Empty();
+    bool catalogMigrationPending;
     readonly Panel host=new(){Dock=DockStyle.Fill,Margin=Padding.Empty};
     readonly FlowLayoutPanel nav=new(){Dock=DockStyle.Fill,WrapContents=false,AutoScroll=false,Padding=new Padding(10,4,10,4),Margin=Padding.Empty};
     readonly FlowLayoutPanel rubricNav=new(){Dock=DockStyle.Fill,WrapContents=false,AutoScroll=false,Padding=new Padding(10,4,10,4),Margin=Padding.Empty};
@@ -20,7 +21,7 @@ internal sealed class MainForm:Form
     readonly Label projectName=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
     readonly Label projectDetails=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
     static readonly Dictionary<string,string> CardIcons=new(){["Dati_Cantiere"]="site",["Dati_Sub"]="partners",["Dati_Lavoratori"]="people",["Dati_Chimici"]="chem",["Schede"]="jobs"};
-    readonly Panel logoArea=new(){Dock=DockStyle.Fill,Margin=Padding.Empty,BackColor=Color.FromArgb(232,240,243)};
+    readonly Panel logoArea=new(){Dock=DockStyle.Fill,Margin=Padding.Empty,BackColor=UiTheme.Background};
     readonly PictureBox logoPicture=new(){SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.Transparent,TabStop=false};
     Image? logoImage;
     string LogoPath=>Path.Combine(Path.GetDirectoryName(layout.State)!,"logo.png");
@@ -81,26 +82,27 @@ internal sealed class MainForm:Form
     string active="";
     static readonly Dictionary<string,string> TabTitles=new(){
         ["Dati_Cantiere"]="Cantiere",["Dati_Sub"]="Subappaltatori",["Dati_Lavoratori"]="Lavoratori",
-        ["Dati_Chimici"]="Prodotti chimici",["Schede"]="Lavorazioni",["Rubrica_DT"]="Rubrica DT",
-        ["Rubrica_CC"]="Rubrica CC",["Rubrica_SUB"]="Rubrica Subappaltatori"};
+        ["Dati_Chimici"]="Prodotti chimici",["Schede"]="Lavorazioni",["Rubrica_PERSONALE"]="Personale aziendale",["Rubrica_SUB"]="Subappaltatori"};
     readonly Dictionary<string,Control> fields=new(); readonly Dictionary<string,DataGridView> grids=new();
-    static readonly string[] WorkerRoles={"Direttore tecnico di cantiere","Capocantiere, preposto","Capocantiere, preposto, addetto alle emergenze","Tecnico","Tecnico, addetto alle emergenze"};
+    static readonly string[] WorkerRoles=PersonnelRules.Roles;
     static readonly object DraftRow=new();
-    static bool DynamicGrid(string name)=>name is "Dati_Lavoratori" or "Dati_Chimici";
-    static string WorkerGroup(string role)=>role.Equals(WorkerRoles[0],StringComparison.OrdinalIgnoreCase)?"DT":role.StartsWith("Capocantiere",StringComparison.OrdinalIgnoreCase)?"CC":"";
-    static bool EmergencyRole(string role)=>role.Equals(WorkerRoles[2],StringComparison.OrdinalIgnoreCase)||role.Equals(WorkerRoles[4],StringComparison.OrdinalIgnoreCase);
+    static bool DynamicGrid(string name)=>name is "Dati_Chimici" or "Rubrica_PERSONALE" or "Rubrica_SUB";
+    static int DataColumns(string name)=>name=="Rubrica_PERSONALE"?3:name=="Rubrica_SUB"?10:4;
+    static string WorkerGroup(string role)=>PersonnelRules.Group(role);
+    static bool EmergencyRole(string role)=>PersonnelRules.Emergency(role);
     static string CellText(DataGridViewRow row,int i)=>(Convert.ToString(row.Cells[i].Value)??"").Trim();
     static bool Checked(DataGridViewRow row,int i)=>PosData.Yes(CellText(row,i));
     static bool HasName(DataGridViewRow row)=>CellText(row,0).Length>0;
     static bool IsDraft(DataGridViewRow row)=>ReferenceEquals(row.Tag,DraftRow);
-    static bool HasData(string name,DataGridViewRow row)=>HasName(row)||CellText(row,1).Length>0||(name=="Dati_Chimici"&&CellText(row,2).Length>0);
+    static bool HasData(string name,DataGridViewRow row)=>Enumerable.Range(0,name=="Dati_Chimici"?3:DataColumns(name)).Any(i=>CellText(row,i).Length>0);
     bool updatingDynamic;
     readonly Label[] workerSummary=new Label[4];
     Label? chemicalSummary;
+    Action? refreshChemicalFilter;
     Label? workerHelp;
     Action? fitWorkerSummary;
     Button? endDateButton;
-    readonly CheckBox sameCoordinator=new(){Text="CSP = CSE",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Navy,BackColor=Color.White,Font=new Font("Segoe UI",11,FontStyle.Bold),Margin=new Padding(8,0,8,0),Cursor=Cursors.Hand};
+    readonly CheckBox sameCoordinator=new(){Text="CSP = CSE",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Navy,BackColor=Color.White,Font=UiTheme.Font(13,FontStyle.Bold),Margin=new Padding(8,0,8,0),Cursor=Cursors.Hand};
     bool coordinatorsLinked,changingCoordinator;
     static readonly (string Csp,string Cse)[] CoordinatorPairs={
         ("CSP","CSE"),("IVA_CSP","IVA_CSE"),("IND_CSP","IND_CSE"),("EMAIL_CSP","EMAIL_CSE"),("TEL_CSP","TEL_CSE")};
@@ -190,16 +192,20 @@ internal sealed class MainForm:Form
     int SubCount=>Math.Max(0,count.SelectedIndex);
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Margin=Padding.Empty};
     readonly System.Windows.Forms.Timer timer=new(){Interval=1200}; bool loading=false; bool dirty=false;
-    static readonly Color Navy=Color.FromArgb(20,54,72),Teal=Color.FromArgb(0,125,158),Bg=Color.FromArgb(232,240,243);
+    static readonly Color Navy=UiTheme.Navy,Teal=UiTheme.Teal,Bg=UiTheme.Background;
     static readonly string[] Labels={"Nome cantiere","Via / indirizzo","CAP e città","Data POS","Revisione","Direttore tecnico di cantiere","Telefono DT","Email DT","Capocantiere","Telefono CC","Email CC","Committente","RUP / Resp. Lav.","Indirizzo RUP/RL","Telefono RUP/RL","Email RUP/RL","CSP","Partita IVA CSP","Indirizzo CSP","Email CSP","Telefono CSP","CSE","Partita IVA CSE","Indirizzo CSE","Email CSE","Telefono CSE","Importo lavori (€)","Oneri sicurezza (€)","Inizio lavori","Durata presunta (gg)","Fine lavori","Num. max lavoratori","Descrizione revisione"};
     public MainForm(){// Dimensioni esplicite: evita la doppia riscalatura delle righe annidate.
         AutoScaleMode=AutoScaleMode.None;Text="MyrthaPOS | Generatore di piani operativi di sicurezza";
         var workArea=Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         MinimumSize=new Size(Math.Min(850,workArea.Width),Math.Min(680,workArea.Height));
         Size=new Size(Math.Min(1360,workArea.Width),Math.Min(900,workArea.Height));
-        StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);BackColor=Bg;layout.Ensure();if(File.Exists(layout.State))model=PosData.Load(layout.State);
+        StartPosition=FormStartPosition.CenterScreen;Font=UiTheme.Font(12);BackColor=Bg;layout.Ensure();if(File.Exists(layout.State))model=PosData.Load(layout.State);
         if(!model.Fields.ContainsKey("REV_DESC"))model.Fields["REV_DESC"]=model.Get("REVISIONE")=="01"?"Prima emissione":"";
         catalog=File.Exists(PosCatalog.PathFor(layout))?PosData.Load(PosCatalog.PathFor(layout)):PosCatalog.From(model);
+        // Prima migrazione: copia dei file originali, senza toccare i JSON storici.
+        foreach(var file in new[]{layout.State,PosCatalog.PathFor(layout)})if(File.Exists(file)&&!File.Exists(file+".beta07.bak"))File.Copy(file,file+".beta07.bak");
+        catalogMigrationPending=!catalog.PersonnelMigrated||!model.PersonnelMigrated||!File.Exists(PosCatalog.PathFor(layout));PersonnelRules.Migrate(model);PersonnelRules.Migrate(catalog);
+        PersonnelRules.MergeWorkers(model,catalog.Personnel);model.Lookup();
         catalogBaseline=model.Clone();
         RestoreWindow();
         var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=7,BackColor=Bg,Margin=Padding.Empty,Padding=Padding.Empty};
@@ -214,9 +220,9 @@ internal sealed class MainForm:Form
         // Il sottotitolo resta nella barra blu, con un corpo distinto da MyrthaPOS.
         var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
+        var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=UiTheme.Font(22,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
         var headingDetails=new Label{Dock=DockStyle.Fill,Text="Generatore di piani operativi di sicurezza",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.7",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.8",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -227,20 +233,20 @@ internal sealed class MainForm:Form
         shell.Controls.Add(hero,0,1);
         logoArea.Controls.Add(logoPicture);logoArea.Resize+=(s,e)=>FitLogo();shell.Controls.Add(logoArea,1,1);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12,2,12,2),WrapContents=false,AutoScroll=false,Margin=Padding.Empty,BackColor=Bg};shell.Controls.Add(bar,0,2);shell.SetColumnSpan(bar,2);
-        AddButton(bar,"Importa Excel",Import,icon:"excel",height:60);AddButton(bar,"Azzera dati cantiere",Reset,icon:"erase",height:60);AddButton(bar,"Archivio POS",ShowArchive,icon:"folder",height:60);
+        AddButton(bar,"Importa Excel",Import,icon:"excel",height:60);AddButton(bar,"Nuovo POS",Reset,icon:"erase",height:60);AddButton(bar,"Archivio POS",ShowArchive,icon:"folder",height:60);
         rubricButton=AddButton(bar,"Rubrica",ToggleRubric,icon:"book",height:60);
         AddButton(bar,"Logo",ShowLogoSettings,icon:"logo",height:60);AddButton(bar,"Genera POS Word",Generate,true,"word",height:60);
-        nav.Padding=new Padding(12,4,12,6);nav.BackColor=Bg;rubricNav.BackColor=Color.FromArgb(220,233,238);rubricNav.Visible=false;host.BackColor=Bg;
+        nav.Padding=new Padding(12,4,12,6);nav.BackColor=Bg;rubricNav.BackColor=UiTheme.Selection;rubricNav.Visible=false;host.BackColor=Bg;
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=Color.FromArgb(220,233,238),ForeColor=Navy};
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=UiTheme.Selection,ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.7",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.8",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         var normalHeading=heading.Font;var normalDescription=headingDetails.Font;var normalName=projectName.Font;var normalDetails=projectDetails.Font;var normalVersion=version.Font;var normalFooter=footerVersion.Font;
-        var normalTabFont=new Font("Segoe UI",11,FontStyle.Bold);
+        var normalTabFont=UiTheme.Font(13,FontStyle.Bold);
         var commands=bar.Controls.Cast<RoundedButton>().ToArray();
         var fullCommandText=commands.Select(x=>x.Text).ToArray();
-        var shortCommandText=new[]{"Importa","Azzera dati","Archivio POS","Rubrica","Logo","Genera POS"};
+        var shortCommandText=new[]{"Importa","Nuovo POS","Archivio POS","Rubrica","Logo","Genera POS"};
         var commandWidths=commands.Select(x=>x.Width).ToArray();
         for(int i=0;i<commands.Length;i++){hints.SetToolTip(commands[i],fullCommandText[i]);commands[i].AccessibleName=fullCommandText[i];}
         hints.SetToolTip(headingDetails,headingDetails.Text);
@@ -311,11 +317,12 @@ internal sealed class MainForm:Form
         fitBars=FitBars;shell.ClientSizeChanged+=(s,e)=>FitBars();Shown+=(s,e)=>{if(restoreMaximized)WindowState=FormWindowState.Maximized;FitBars();};
         Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)lastMaximized=WindowState==FormWindowState.Maximized;};
         BuildSite();BuildSubs();BuildGrid("Dati_Lavoratori",new[]{"Lavoratore","Mansione","Presente","Addetti emergenze"},new[]{2,3},"Seleziona i lavoratori presenti in cantiere.");BuildGrid("Dati_Chimici",new[]{"Sostanza","Produttore","Utilizzo","Seleziona"},new[]{3},"Seleziona i prodotti effettivamente utilizzati.");BuildGrid("Schede",new[]{"Seleziona","Nome file Word","Ordine","Titolo scheda"},new[]{0},"Seleziona e ordina le schede. Doppio clic sul nome file per sceglierlo dalla cartella.",true);
-        BuildGrid("Rubrica_DT",new[]{"Nome DT","Telefono","Email"},Array.Empty<int>(),"Rubrica dei direttori tecnici di cantiere.");BuildGrid("Rubrica_CC",new[]{"Nome CC","Telefono","Email"},Array.Empty<int>(),"Rubrica dei capicantiere.");BuildGrid("Rubrica_SUB",new[]{"SUB","IND_SUB","CITTA_SUB","T_SUB","E_SUB","IVA_SUB","DL_SUB","RSPP_SUB","MC_SUB","RLS_SUB"},Array.Empty<int>(),"Rubrica subappaltatori.");
+        BuildGrid("Rubrica_PERSONALE",new[]{"Nome e cognome","Telefono","Email"},Array.Empty<int>(),"Anagrafica e recapiti del personale aziendale.");BuildGrid("Rubrica_SUB",new[]{"Ragione sociale","Indirizzo","CAP e città","Telefono","Email","Partita IVA","Datore di lavoro","RSPP","Medico competente","RLS"},Array.Empty<int>(),"Anagrafica delle imprese subappaltatrici.");
         Populate();ShowPage("Dati_Cantiere");FitBars();
+        Shown+=(s,e)=>{var notes=model.MigrationNotes.Concat(catalog.MigrationNotes).Distinct().ToList();if(notes.Count>0)MessageBox.Show(this,string.Join("\n",notes),"Verifica migrazione personale",MessageBoxButtons.OK,MessageBoxIcon.Warning);};
         // Il cambio pagina non scrive sulla USB. Autosalvataggio dopo una pausa di modifica.
         timer.Tick+=(s,e)=>{if(dirty&&Environment.TickCount64-lastEdit>=900&&!grids.Values.Any(g=>g.IsCurrentCellInEditMode))Save(false);};timer.Start();
-        FormClosing+=(s,e)=>{if(generating){e.Cancel=true;return;}if((dirty||grids.Values.Any(g=>g.IsCurrentCellInEditMode)||!File.Exists(layout.State))&&!Save(true)){e.Cancel=true;return;}if(!e.Cancel)SaveWindow();};
+        FormClosing+=(s,e)=>{if(generating){e.Cancel=true;return;}if((dirty||catalogMigrationPending||grids.Values.Any(g=>g.IsCurrentCellInEditMode)||!File.Exists(layout.State))&&!Save(true)){e.Cancel=true;return;}if(!e.Cancel)SaveWindow();};
         FormClosed+=(s,e)=>{timer.Stop();timer.Dispose();hints.Dispose();logoPicture.Image=null;logoImage?.Dispose();};
         status.Text=File.Exists(layout.State)?"Ultimo salvataggio: "+File.GetLastWriteTime(layout.State).ToString("dd/MM/yyyy HH:mm:ss"):"Prima apertura: importa il tuo Generatore_POS.xlsm.";
         if(File.Exists(LogoPath)){try{SetLogo(ReadLogo(LogoPath));}catch(Exception ex){status.Text="Logo non caricato: "+ex.Message;}}
@@ -338,7 +345,7 @@ internal sealed class MainForm:Form
         }
         if(!loading&&DynamicGrid(active))CompactDynamic(active);
         // Aggiorna solo le rubriche realmente modificate; le pagine restano in memoria.
-        if(!loading&&changedRubrics.Count>0)SyncRubricChoices();
+        if(!loading&&changedRubrics.Count>0){try{SyncRubricChoices();}catch(Exception ex){Error(ex.Message);return;}}
         var previous=active;
         host.SuspendLayout();
         try{
@@ -349,6 +356,7 @@ internal sealed class MainForm:Form
             if(navButtons.TryGetValue(previous,out var oldButton))SetNavAppearance(previous,oldButton,false);
             SetNavAppearance(name,navButtons[name],true);
         }finally{host.ResumeLayout(true);}
+        if(name=="Dati_Lavoratori")FitWorkerColumns();
         FitLogo();
     }
     void SetNavAppearance(string key,RoundedButton button,bool selected){
@@ -492,7 +500,7 @@ internal sealed class MainForm:Form
         var t=new Panel{Name=name,Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(12,4,12,10),Visible=false};
         var l=new Label{Text=help,Dock=DockStyle.Top,Height=48,ForeColor=Navy,Font=new Font("Segoe UI",12,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
         t.Controls.Add(l);pages.Add(name,t);host.Controls.Add(t);
-        bool card=!IsRubric(name);var f=new Font("Segoe UI",11,FontStyle.Bold);var b=new RoundedButton{Text=TabTitles[name],Font=f,Height=card?Math.Max(92,36+f.Height+Font.Height+16):Math.Max(48,f.Height+20),Width=card?170:TextRenderer.MeasureText(TabTitles[name],f).Width+40,BackColor=Color.White,ForeColor=Navy,Margin=new Padding(4),AccessibleName=TabTitles[name],CardMode=card};
+        bool card=!IsRubric(name);var f=UiTheme.Font(13,FontStyle.Bold);var b=new RoundedButton{Text=TabTitles[name],Font=f,Height=card?Math.Max(92,36+f.Height+Font.Height+16):Math.Max(48,f.Height+20),Width=card?170:TextRenderer.MeasureText(TabTitles[name],f).Width+40,BackColor=Color.White,ForeColor=Navy,Margin=new Padding(4),AccessibleName=TabTitles[name],CardMode=card};
         if(card){b.Subtitle="";b.Image=ToolbarIcon(CardIcons[name],Teal);}
         hints.SetToolTip(b,TabTitles[name]);b.Click+=(s,e)=>ShowPage(name);navButtons.Add(name,b);(IsRubric(name)?rubricNav:nav).Controls.Add(b);return t;
     }
@@ -544,8 +552,8 @@ internal sealed class MainForm:Form
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=Bg,Padding=new Padding(2,2,14,10)};
         page.Controls.Add(scroll);scroll.BringToFront();
         var groups=new[]{("Dati generali del cantiere",0,5),("Direttore tecnico e capocantiere",5,6),("Committente / RUP",11,5),("Coordinatore per la progettazione/esecuzione (CSP/CSE)",16,10),("Dati economici e tempi",26,6)};
-        using var measureFont=new Font("Segoe UI",11);
-        int rowHeight=Math.Max(58,measureFont.Height+34),titleHeight=Math.Max(46,measureFont.Height+22),sectionExtra=titleHeight+28;
+        using var measureFont=UiTheme.Font(12);
+        int rowHeight=Math.Max(58,measureFont.Height+34),titleHeight=Math.Max(50,measureFont.Height*2+14),sectionExtra=titleHeight+28;
         var stack=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=false,ColumnCount=1,RowCount=groups.Length,BackColor=Bg,Padding=Padding.Empty,Margin=Padding.Empty,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
         stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));scroll.Controls.Add(stack);
         // Prepara tutte le altezze prima di collegare gli eventi di apertura.
@@ -556,14 +564,14 @@ internal sealed class MainForm:Form
         void FitStack(){stack.Height=(int)stack.RowStyles.Cast<RowStyle>().Sum(x=>x.Height);}
         FitStack();
         for(int section=0;section<groups.Length;section++){
-            int index=section;var group=groups[index];bool compact=index==0||index==4;int rowCount=index==0?4:index==4?3:group.Item3;int expandedHeight=rowCount*rowHeight+sectionExtra+(index==0?38:0);
+            int index=section;var group=groups[index];bool paired=index==1||index==3;bool compact=index==0||index==4;int rowCount=index==0?4:index==4?3:group.Item3;int expandedHeight=rowCount*rowHeight+sectionExtra+(index==0?38:0);
             var card=new RoundedPanel{Dock=DockStyle.Fill,Radius=12,Margin=new Padding(3,3,3,10),Padding=new Padding(2),BackColor=Color.White};stack.Controls.Add(card,0,index);
             if(index==0){siteRightCard=card;card.SizeChanged+=(s,e)=>FitLogo();card.LocationChanged+=(s,e)=>FitLogo();}
-            var title=new Button{Text="▾   "+group.Item1,Dock=DockStyle.Top,Height=titleHeight,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,BackColor=Color.FromArgb(220,233,238),ForeColor=Navy,Font=new Font("Segoe UI",11,FontStyle.Bold),Padding=new Padding(12,0,8,0),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand};
+            var title=new Button{Text="▾   "+group.Item1,Dock=DockStyle.Top,Height=titleHeight,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,BackColor=UiTheme.Selection,ForeColor=Navy,Font=UiTheme.Font(13,FontStyle.Bold),Padding=new Padding(12,0,8,0),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand};
             title.FlatAppearance.BorderSize=0;title.FlatAppearance.MouseOverBackColor=Color.FromArgb(207,227,235);
             if(index==3){
                 // Il checkbox rimane visibile anche quando la sezione è chiusa; non propaga il clic al titolo.
-                var header=new TableLayoutPanel{Dock=DockStyle.Top,Height=titleHeight,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=Color.FromArgb(220,233,238)};
+                var header=new TableLayoutPanel{Dock=DockStyle.Top,Height=titleHeight,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=UiTheme.Selection};
                 int checkWidth=Math.Max(145,TextRenderer.MeasureText(sameCoordinator.Text,sameCoordinator.Font).Width+62);
                 header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,checkWidth));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 title.Dock=DockStyle.Fill;title.Margin=Padding.Empty;header.Controls.Add(title,0,0);
@@ -572,15 +580,15 @@ internal sealed class MainForm:Form
                 checkLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));checkLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));checkLayout.Controls.Add(sameCoordinator,0,0);checkFrame.Controls.Add(checkLayout);header.Controls.Add(checkFrame,1,0);card.Controls.Add(header);
                 sameCoordinator.CheckedChanged+=(s,e)=>ChangeCoordinatorLink();
             }else card.Controls.Add(title);
-            var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=compact?4:2,RowCount=rowCount,Padding=new Padding(10,5,10,5),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,compact?220:330));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,compact?50:100));
-            if(compact){table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));}
+            var table=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=compact||paired?4:2,RowCount=rowCount,Padding=new Padding(10,5,10,5),BackColor=Color.White,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,compact||paired?220:330));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,compact||paired?50:100));
+            if(compact||paired){table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));}
             void FitFieldColumns(){
                 int width=table.ClientSize.Width-table.Padding.Horizontal;if(width<200)return;
-                int first=compact?Math.Min(220,Math.Max(100,width/4)):Math.Min(330,Math.Max(130,width/3));
+                int first=compact||paired?Math.Min(220,Math.Max(100,width/5)):Math.Min(330,Math.Max(130,width/3));
                 int second=Math.Min(190,Math.Max(96,width/5));
                 if(table.ColumnStyles[0].Width!=first)table.ColumnStyles[0].Width=first;
-                if(compact&&table.ColumnStyles[2].Width!=second)table.ColumnStyles[2].Width=second;
+                if((compact||paired)&&table.ColumnStyles[2].Width!=second)table.ColumnStyles[2].Width=second;
             }
             table.ClientSizeChanged+=(s,e)=>FitFieldColumns();
             for(int r=0;r<rowCount;r++)table.RowStyles.Add(new RowStyle(SizeType.Absolute,rowHeight+(index==0&&r==3?38:0)));
@@ -591,15 +599,16 @@ internal sealed class MainForm:Form
             var revisionLine=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
             if(index==0){revisionLine.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));revisionLine.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,15));revisionLine.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));revisionLine.RowStyles.Add(new RowStyle(SizeType.Percent,100));table.Controls.Add(revisionLine,0,3);table.SetColumnSpan(revisionLine,4);}
             else revisionLine.Dispose();
+            var pairFields=new List<(Control Label,Control Frame)>();
             for(int j=0;j<group.Item3+(index==0?1:0);j++){
                 int i=index==0&&j==5?PosData.Keys.Length-1:group.Item2+j;string key=PosData.Keys[i];int r=j,c=0;bool full=true;
                 bool revisionField=index==0&&j>=3;
                 if(revisionField){r=3;c=0;full=false;}else if(index==4){r=j/2;c=(j%2)*2;full=false;}
                 var lab=new Label{Text=Labels[i],AutoSize=false,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(6,0,8,0),ForeColor=Navy};Control control;
-                if(key is "NOME_DT" or "NOME_CC"){var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Font=new Font("Segoe UI",11)};cb.TextChanged+=(s,e)=>{Mark();if(!loading)UpdateContact(key.EndsWith("DT")?"DT":"CC");};control=cb;}
+                if(key is "NOME_DT" or "NOME_CC"){var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Anchor=AnchorStyles.Left|AnchorStyles.Right,Font=UiTheme.Font(12)};cb.SelectedIndexChanged+=(s,e)=>{if(!loading&&!updatingDynamic)AssignLeader(key.EndsWith("DT")?"DT":"CC",(cb.SelectedItem as PersonChoice)?.Id??"");};control=cb;}
                 else{bool readOnly=key is "TEL_DT" or "EMAIL_DT" or "TEL_CC" or "EMAIL_CC";
                     TextBox text=key is "EURO_LAV" or "EURO_SIC"?new MoneyTextBox():DigitsFields.Any(x=>x.Key==key)?new DigitsTextBox():new TextBox();
-                    text.Anchor=AnchorStyles.Left|AnchorStyles.Right;text.Font=new Font("Segoe UI",11);text.ReadOnly=readOnly;text.BackColor=readOnly?Color.FromArgb(237,241,243):Color.White;text.ForeColor=Navy;text.BorderStyle=BorderStyle.None;
+                    text.Anchor=AnchorStyles.Left|AnchorStyles.Right;text.Font=UiTheme.Font(12);text.ReadOnly=readOnly;text.BackColor=readOnly?Color.FromArgb(237,241,243):Color.White;text.ForeColor=Navy;text.BorderStyle=BorderStyle.None;
                     text.TextChanged+=(s,e)=>{Mark();if(!loading&&(key is "NOME_CANTIERE" or "VIA_CANTIERE" or "CITTA_CANTIERE" or "REVISIONE"))RefreshProjectHeader();if(!loading&&(key is "I_LAV" or "F_LAV"))UpdateDateControls();if(key=="DATA")text.ForeColor=string.IsNullOrWhiteSpace(text.Text)||TryWorkDate(text.Text,out _)?Navy:Color.Firebrick;if(!loading&&coordinatorsLinked&&CoordinatorPairs.Any(x=>x.Csp==key))SyncCoordinator();};control=text;}
                 fields[key]=control;
                 TableLayoutPanel? slot=null;
@@ -624,8 +633,9 @@ internal sealed class MainForm:Form
                     if(calendarButton!=null){int bw=34,bh=Math.Max(28,h+4);calendarButton.SetBounds(Math.Max(fieldFrame.Padding.Left,fieldFrame.ClientSize.Width-fieldFrame.Padding.Right-bw),Math.Max(0,(fieldFrame.ClientSize.Height-bh)/2),bw,bh);w=Math.Max(1,w-bw-4);}
                     control.SetBounds(fieldFrame.Padding.Left,Math.Max(0,(fieldFrame.ClientSize.Height-h)/2),w,h);}
                 fieldFrame.Controls.Add(control);fieldFrame.SizeChanged+=(s,e)=>PlaceField();control.FontChanged+=(s,e)=>PlaceField();
-                if(slot!=null)slot.Controls.Add(fieldFrame,0,1);else{table.Controls.Add(fieldFrame,c+1,r);if(compact&&full)table.SetColumnSpan(fieldFrame,3);}PlaceField();
+                if(slot!=null)slot.Controls.Add(fieldFrame,0,1);else{table.Controls.Add(fieldFrame,c+1,r);if((compact||paired)&&full)table.SetColumnSpan(fieldFrame,3);}PlaceField();if(paired)pairFields.Add((lab,fieldFrame));
             }
+            if(paired){bool fittingPairs=false;bool? lastWide=null;void FitPairs(){if(fittingPairs||table.ClientSize.Width<200)return;bool wide=table.ClientSize.Width>=Math.Max(1120,TextRenderer.MeasureText("Direttore tecnico di cantiere",Font).Width*5);if(lastWide==wide)return;lastWide=wide;fittingPairs=true;table.SuspendLayout();stack.SuspendLayout();try{int half=pairFields.Count/2;for(int j=0;j<pairFields.Count;j++){var pair=pairFields[j];int r=wide?j%half:j;int c=wide&&j>=half?2:0;table.SetColumnSpan(pair.Frame,1);table.SetCellPosition(pair.Label,new TableLayoutPanelCellPosition(c,r));table.SetCellPosition(pair.Frame,new TableLayoutPanelCellPosition(c+1,r));if(!wide)table.SetColumnSpan(pair.Frame,3);}int rows=wide?half:pairFields.Count;for(int r=0;r<rowCount;r++)table.RowStyles[r].Height=r<rows?rowHeight:0;expandedHeight=rows*rowHeight+sectionExtra;if(expanded){stack.RowStyles[index].Height=expandedHeight;FitStack();}}finally{table.ResumeLayout(true);stack.ResumeLayout(true);fittingPairs=false;}}table.ClientSizeChanged+=(s,e)=>FitPairs();FitPairs();}
         }
     }
     void BuildSubs(){var p=Page("Dati_Sub","Indica il numero di subappaltatori e selezionali dalla rubrica.");
@@ -638,11 +648,12 @@ internal sealed class MainForm:Form
         t.RowStyles.Add(new RowStyle(SizeType.Absolute,subRowHeight));t.Controls.Add(new Label{Text="Numero subappaltatori",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy,Font=new Font("Segoe UI",12)},0,0);
         count.Font=new Font("Segoe UI",12);
         count.Items.AddRange(Enumerable.Range(0,PosData.MaxSubs+1).Select(i=>(object)i.ToString()).ToArray());count.SelectedIndex=0;count.Anchor=AnchorStyles.Left;t.Controls.Add(count,1,0);
-        for(int i=0;i<PosData.MaxSubs;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,0));var label=new Label{Text=$"Subappaltatore {i+1}",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy,Font=new Font("Segoe UI",12)};subLabels[i]=label;t.Controls.Add(label,0,i+1);var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(3,6,3,6),Font=new Font("Segoe UI",12)};cb.TextChanged+=(s,e)=>{Mark();if(!loading)RefreshSubCounter();};subs[i]=cb;t.Controls.Add(cb,1,i+1);}
+        for(int i=0;i<PosData.MaxSubs;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,0));var label=new Label{Text=$"Subappaltatore {i+1}",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Navy,Font=new Font("Segoe UI",12)};subLabels[i]=label;t.Controls.Add(label,0,i+1);var cb=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(3,6,3,6),Font=new Font("Segoe UI",12)};cb.TextChanged+=(s,e)=>{Mark();if(!loading)RefreshSubCounter();var company=model.SubDirectory.FirstOrDefault(x=>PosData.Cell(x,0).Equals(cb.Text,StringComparison.OrdinalIgnoreCase));hints.SetToolTip(cb,company==null?"Seleziona un’impresa dalla rubrica":string.Join("\n",new[]{PosData.Cell(company,1)+" "+PosData.Cell(company,2),PosData.Cell(company,3),PosData.Cell(company,4)}));};subs[i]=cb;t.Controls.Add(cb,1,i+1);}
         count.SelectedIndexChanged+=(s,e)=>{EnableSubs();Mark();if(!loading)RefreshSubCounter();};EnableSubs();
     }
-    void BuildGrid(string name,string[] columns,int[] checks,string help,bool job=false){var p=Page(name,help);var g=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AllowUserToAddRows=!DynamicGrid(name),AllowUserToDeleteRows=!DynamicGrid(name),RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.CellSelect,MultiSelect=false,EditMode=DataGridViewEditMode.EditOnEnter,RowTemplate={Height=46,MinimumHeight=46},EnableHeadersVisualStyles=false};
-        g.Font=new Font("Segoe UI",12);g.DefaultCellStyle.Font=g.Font;
+    void FitWorkerColumns(){if(!grids.TryGetValue("Dati_Lavoratori",out var g))return;int width=WorkerRoles.Max(x=>TextRenderer.MeasureText(x,g.Font).Width)+Math.Max(44,SystemInformation.VerticalScrollBarWidth+26);g.Columns[1].MinimumWidth=width;g.Columns[1].Width=Math.Max(width,g.Columns[1].Width);if(g.Columns[1] is DataGridViewComboBoxColumn combo)combo.DropDownWidth=width;}
+    void BuildGrid(string name,string[] columns,int[] checks,string help,bool job=false){var p=Page(name,help);var g=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AllowUserToAddRows=!DynamicGrid(name)&&name!="Dati_Lavoratori",AllowUserToDeleteRows=!DynamicGrid(name)&&name!="Dati_Lavoratori",RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.CellSelect,MultiSelect=false,EditMode=DataGridViewEditMode.EditOnEnter,RowTemplate={Height=46,MinimumHeight=46},EnableHeadersVisualStyles=false};
+        UiTheme.StyleGrid(g);
         g.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
         g.DefaultCellStyle.Padding=new Padding(4,5,4,5);g.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
         g.ColumnHeadersDefaultCellStyle.BackColor=Navy;g.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;
@@ -653,37 +664,55 @@ internal sealed class MainForm:Form
         g.ColumnHeadersHeight=Math.Max(56,g.ColumnHeadersDefaultCellStyle.Font.Height*2+12);
         // Modalita di ridimensionamento gia utilizzata nella Beta 0.4.
         g.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
-        g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(246,249,250);g.DefaultCellStyle.SelectionBackColor=Color.FromArgb(220,237,245);g.DefaultCellStyle.SelectionForeColor=Navy;
+        g.AlternatingRowsDefaultCellStyle.BackColor=UiTheme.Alternate;g.DefaultCellStyle.SelectionBackColor=UiTheme.Selection;g.DefaultCellStyle.SelectionForeColor=Navy;
         bool dynamicTable=DynamicGrid(name),workers=name=="Dati_Lavoratori";
         for(int i=0;i<columns.Length;i++){
             DataGridViewColumn c=checks.Contains(i)?new DataGridViewCheckBoxColumn{ThreeState=false}:workers&&i==1?new DataGridViewComboBoxColumn{DisplayStyle=DataGridViewComboBoxDisplayStyle.ComboBox,FlatStyle=FlatStyle.Flat}:new DataGridViewTextBoxColumn();
-            c.Name="c"+i;c.HeaderText=columns[i];c.FillWeight=checks.Contains(i)?50:100;if(checks.Contains(i))c.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;if(job&&i==1)c.FillWeight=170;if(job&&i==2)c.FillWeight=50;if(name=="Rubrica_SUB")c.MinimumWidth=95;
-            if(workers&&i==1){var combo=(DataGridViewComboBoxColumn)c;combo.Items.AddRange(WorkerRoles.Cast<object>().ToArray());combo.DropDownWidth=420;combo.FillWeight=180;combo.MinimumWidth=190;}
-            if(workers&&i==3)c.ReadOnly=true;
+            c.Name="c"+i;c.HeaderText=columns[i];c.FillWeight=checks.Contains(i)?50:100;if(checks.Contains(i))c.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;if(job&&i==1){c.FillWeight=125;c.MinimumWidth=160;}if(job&&i==2){c.AutoSizeMode=DataGridViewAutoSizeColumnMode.None;c.Width=85;}if(job&&i==3){c.FillWeight=180;c.MinimumWidth=220;}if(name=="Rubrica_SUB")c.MinimumWidth=95;
+            if(workers&&i==1){var combo=(DataGridViewComboBoxColumn)c;combo.Items.AddRange(WorkerRoles.Cast<object>().ToArray());int width=WorkerRoles.Max(x=>TextRenderer.MeasureText(x,g.Font).Width)+Math.Max(42,SystemInformation.VerticalScrollBarWidth+24);combo.DropDownWidth=width;combo.MinimumWidth=width;combo.AutoSizeMode=DataGridViewAutoSizeColumnMode.None;combo.Width=width;}
+            if(workers&&i==0)c.ReadOnly=true;
+            if(workers&&i==0){c.MinimumWidth=180;c.FillWeight=100;}
+            if(workers&&i>=2){c.AutoSizeMode=DataGridViewAutoSizeColumnMode.None;c.Width=Math.Max(88,TextRenderer.MeasureText(columns[i],g.ColumnHeadersDefaultCellStyle.Font).Width+22);c.MinimumWidth=c.Width;}
+            if(name=="Rubrica_PERSONALE"){c.MinimumWidth=i==2?250:i==0?200:150;c.FillWeight=i==2?150:100;}
             if(dynamicTable)c.SortMode=DataGridViewColumnSortMode.NotSortable;
             g.Columns.Add(c);
         }
         if(dynamicTable){var action=new DataGridViewButtonColumn{Name="action",HeaderText="",Text="",UseColumnTextForButtonValue=false,AutoSizeMode=DataGridViewAutoSizeColumnMode.None,Width=Math.Max(68,g.Font.Height*2+16),MinimumWidth=64,FlatStyle=FlatStyle.Flat,SortMode=DataGridViewColumnSortMode.NotSortable};g.Columns.Add(action);}
         var frame=new RoundedPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};frame.Controls.Add(g);p.Controls.Add(frame);frame.BringToFront();grids[name]=g;
-        if(dynamicTable)BuildDynamicControls(p,g,name);
+        if(dynamicTable||workers)BuildDynamicControls(p,g,name);if(workers)g.DpiChangedAfterParent+=(sender,e)=>FitWorkerColumns();
         g.CurrentCellDirtyStateChanged+=(s,e)=>{if(!loading&&!updatingDynamic&&g.IsCurrentCellDirty&&(g.CurrentCell is DataGridViewCheckBoxCell||g.CurrentCell is DataGridViewComboBoxCell))g.CommitEdit(DataGridViewDataErrorContexts.Commit);};
-        g.CellValueChanged+=(s,e)=>{if(loading||updatingDynamic)return;if(dynamicTable&&e.RowIndex>=0&&e.RowIndex<g.Rows.Count&&e.ColumnIndex>=0&&e.ColumnIndex<4){UpdateDynamicRow(name,g.Rows[e.RowIndex],e.ColumnIndex); }MarkGrid(name);};
+        g.CellValueChanged+=(s,e)=>{if(loading||updatingDynamic)return;if((dynamicTable||workers)&&e.RowIndex>=0&&e.RowIndex<g.Rows.Count&&e.ColumnIndex>=0&&e.ColumnIndex<(workers?4:DataColumns(name))){UpdateDynamicRow(name,g.Rows[e.RowIndex],e.ColumnIndex); }MarkGrid(name);};
         g.RowsAdded+=(s,e)=>{if(!updatingDynamic)MarkGrid(name);};g.RowsRemoved+=(s,e)=>{if(!updatingDynamic)MarkGrid(name);};g.DataError+=(s,e)=>{e.ThrowException=false;};
-        var menu=new ContextMenuStrip();menu.Items.Add("Elimina riga",null,(s,e)=>{if(g.CurrentRow is {IsNewRow:false} row){if(dynamicTable){if(!IsDraft(row))DeleteDynamic(name,row);}else if(MessageBox.Show("Eliminare la riga selezionata?","Elimina riga",MessageBoxButtons.YesNo)==DialogResult.Yes)g.Rows.Remove(row);}});g.ContextMenuStrip=menu;
+        var menu=new ContextMenuStrip();menu.Items.Add("Elimina riga",null,(s,e)=>{if(g.CurrentRow is {IsNewRow:false} row){if(dynamicTable){if(!IsDraft(row))DeleteDynamic(name,row);}else if(MessageBox.Show("Eliminare la riga selezionata?","Elimina riga",MessageBoxButtons.YesNo)==DialogResult.Yes)g.Rows.Remove(row);}});if(!workers)g.ContextMenuStrip=menu;else menu.Dispose();
         g.CellMouseDown+=(s,e)=>{if(e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)g.CurrentCell=g.Rows[e.RowIndex].Cells[e.ColumnIndex];};
         if(name=="Dati_Chimici"){
             g.EditingControlShowing+=(s,e)=>{if(e.Control is TextBox tb)tb.CharacterCasing=g.CurrentCell is { ColumnIndex: >= 0 and < 2 }?CharacterCasing.Upper:CharacterCasing.Normal;};
             g.CellParsing+=(s,e)=>{if(e.ColumnIndex<2&&e.Value is string text){e.Value=text.ToUpperInvariant();e.ParsingApplied=true;}};
         }
-        if(job){g.CellDoubleClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=1)return;using var dialog=new OpenFileDialog{InitialDirectory=layout.Sheets,Filter="Schede Word (*.docx)|*.docx",Title="Seleziona scheda di lavorazione"};if(dialog.ShowDialog()!=DialogResult.OK)return;if(!string.Equals(Path.GetDirectoryName(dialog.FileName),layout.Sheets.TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)){MessageBox.Show("Copia prima il file nella cartella Schede_lavorazione.");return;}g.Rows[e.RowIndex].Cells[1].Value=Path.GetFileName(dialog.FileName);if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[2].Value)))g.Rows[e.RowIndex].Cells[2].Value=((e.RowIndex+1)*10).ToString();if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[3].Value)))g.Rows[e.RowIndex].Cells[3].Value=Path.GetFileNameWithoutExtension(dialog.FileName);Mark();};}
+        if(job){BuildJobToolbar(p,g);g.CellDoubleClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=1)return;using var dialog=new OpenFileDialog{InitialDirectory=layout.Sheets,Filter="Schede Word (*.docx)|*.docx",Title="Seleziona scheda di lavorazione"};if(dialog.ShowDialog()!=DialogResult.OK)return;if(!string.Equals(Path.GetDirectoryName(dialog.FileName),layout.Sheets.TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)){MessageBox.Show("Copia prima il file nella cartella Schede_lavorazione.");return;}g.Rows[e.RowIndex].Cells[1].Value=Path.GetFileName(dialog.FileName);if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[2].Value)))g.Rows[e.RowIndex].Cells[2].Value=((e.RowIndex+1)*10).ToString();if(string.IsNullOrWhiteSpace(Convert.ToString(g.Rows[e.RowIndex].Cells[3].Value)))g.Rows[e.RowIndex].Cells[3].Value=Path.GetFileNameWithoutExtension(dialog.FileName);Mark();};}
+    }
+    void BuildJobToolbar(Panel page,DataGridView g){
+        var tools=new FlowLayoutPanel{Dock=DockStyle.Top,WrapContents=true,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,BackColor=Bg,Padding=new Padding(0,0,0,4)};page.Controls.Add(tools);tools.SendToBack();
+        void Move(int direction){if(!g.EndEdit()||g.CurrentRow is not {IsNewRow:false} selected)return;var ordered=g.Rows.Cast<DataGridViewRow>().Where(r=>!r.IsNewRow&&CellText(r,1).Length>0).OrderBy(r=>PosData.Number(CellText(r,2))).ThenBy(r=>r.Index).ToList();int index=ordered.IndexOf(selected),target=index+direction;if(index<0||target<0||target>=ordered.Count)return;(ordered[index],ordered[target])=(ordered[target],ordered[index]);bool old=updatingDynamic;updatingDynamic=true;try{for(int i=0;i<ordered.Count;i++)ordered[i].Cells[2].Value=((i+1)*10).ToString();}finally{updatingDynamic=old;}g.Sort(g.Columns[2],System.ComponentModel.ListSortDirection.Ascending);MarkGrid("Schede");}
+        void SelectAll(bool value){if(!g.EndEdit())return;bool old=updatingDynamic;updatingDynamic=true;try{foreach(DataGridViewRow row in g.Rows)if(!row.IsNewRow&&CellText(row,1).Length>0)row.Cells[0].Value=value;}finally{updatingDynamic=old;}MarkGrid("Schede");}
+        AddButton(tools,"Seleziona tutti",()=>SelectAll(true),height:44);AddButton(tools,"Deseleziona tutti",()=>SelectAll(false),height:44);
+        AddButton(tools,"↑ Su",()=>Move(-1),height:44);AddButton(tools,"↓ Giù",()=>Move(1),height:44);
+        AddButton(tools,"Apri scheda",()=>{if(g.CurrentRow is {IsNewRow:false} row){var file=layout.SheetPath(CellText(row,1));if(!File.Exists(file))throw new FileNotFoundException("Scheda non trovata.",file);Process.Start(new ProcessStartInfo(file){UseShellExecute=true});}},height:44);
+        AddButton(tools,"+ Aggiungi",()=>{if(!g.EndEdit()||g.NewRowIndex<0)return;g.CurrentCell=g.Rows[g.NewRowIndex].Cells[1];g.BeginEdit(true);},height:44);
+        AddButton(tools,"Elimina",()=>{if(g.CurrentRow is {IsNewRow:false} row&&g.EndEdit()&&MessageBox.Show("Eliminare la scheda dall’elenco? Il file Word originale non verrà cancellato.","Elimina scheda",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)g.Rows.Remove(row);},height:44);
+        g.SortCompare+=(sender,e)=>{if(e.Column.Index==2){e.SortResult=PosData.Number(Convert.ToString(e.CellValue1)).CompareTo(PosData.Number(Convert.ToString(e.CellValue2)));e.Handled=true;}};
+        g.Parent!.BringToFront();
     }
     void BuildDynamicControls(Panel page,DataGridView g,string name){
         bool workers=name=="Dati_Lavoratori";
         var header=page.Controls.OfType<Label>().First();if(workers)workerHelp=header;page.Controls.Remove(header);
         var toolsRow=new TableLayoutPanel{Dock=DockStyle.Top,Height=58,ColumnCount=2,RowCount=1,BackColor=Bg,Margin=Padding.Empty};toolsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));toolsRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));toolsRow.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.Dock=DockStyle.Fill;header.Margin=Padding.Empty;toolsRow.Controls.Add(header,0,0);
         var toolbar=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,BackColor=Bg,Padding=new Padding(0,0,0,2),Margin=Padding.Empty};
-        AddButton(toolbar,"Deseleziona tutti",()=>BulkSelect(name,false),height:42);AddButton(toolbar,"Seleziona tutti",()=>BulkSelect(name,true),height:42);
+        if(workers||name=="Dati_Chimici"){AddButton(toolbar,"Deseleziona tutti",()=>BulkSelect(name,false),height:44);AddButton(toolbar,"Seleziona tutti",()=>BulkSelect(name,true),height:44);if(workers)AddButton(toolbar,"Personale",()=>ShowPage("Rubrica_PERSONALE"),height:44);}else if(name=="Rubrica_PERSONALE")AddButton(toolbar,"Aggiungi lavoratore",()=>{CompactDynamic(name);var row=g.Rows.Cast<DataGridViewRow>().First(IsDraft);g.CurrentCell=row.Cells[0];g.BeginEdit(true);},height:44);
         toolsRow.Controls.Add(toolbar,1,0);page.Controls.Add(toolsRow);toolsRow.SendToBack();
+        var toolbarNames=toolbar.Controls.Cast<RoundedButton>().Select(b=>b.Text).ToArray();bool fittingTools=false;void FitTools(){if(fittingTools||toolsRow.ClientSize.Width<200)return;fittingTools=true;toolsRow.SuspendLayout();try{var buttons=toolbar.Controls.Cast<RoundedButton>().ToArray();int commandWidth=buttons.Select((b,i)=>TextRenderer.MeasureText(toolbarNames[i],b.Font).Width+48).Sum();bool narrow=commandWidth>toolsRow.ClientSize.Width-10;for(int i=0;i<buttons.Length;i++){var b=buttons[i];b.Text=narrow?toolbarNames[i] switch{"Seleziona tutti"=>"Tutti","Deseleziona tutti"=>"Nessuno","Aggiungi lavoratore"=>"Aggiungi",_=>toolbarNames[i]}:toolbarNames[i];hints.SetToolTip(b,toolbarNames[i]);b.Width=Math.Min(Math.Max(1,toolsRow.ClientSize.Width/Math.Max(1,buttons.Length)-10),TextRenderer.MeasureText(b.Text,b.Font).Width+40);}commandWidth=buttons.Sum(b=>b.Width+b.Margin.Horizontal);int capWidth=TextRenderer.MeasureText(header.Text,header.Font).Width+12;bool wrap=commandWidth+capWidth>toolsRow.ClientSize.Width;toolsRow.RowCount=2;if(toolsRow.RowStyles.Count<2)toolsRow.RowStyles.Add(new RowStyle(SizeType.Absolute,0));toolsRow.SetColumnSpan(header,1);toolsRow.SetColumnSpan(toolbar,1);toolsRow.SetCellPosition(header,new TableLayoutPanelCellPosition(0,0));toolsRow.SetCellPosition(toolbar,new TableLayoutPanelCellPosition(wrap?0:1,wrap?1:0));if(wrap){toolsRow.SetColumnSpan(header,2);toolsRow.SetColumnSpan(toolbar,2);}int bh=Math.Max(46,Font.Height+20);int hh=Math.Max(36,header.Font.Height+12);toolsRow.RowStyles[0].SizeType=SizeType.Absolute;toolsRow.RowStyles[0].Height=wrap?hh:bh+10;toolsRow.RowStyles[1].SizeType=SizeType.Absolute;toolsRow.RowStyles[1].Height=wrap?bh+10:0;toolsRow.Height=(int)(toolsRow.RowStyles[0].Height+toolsRow.RowStyles[1].Height);foreach(var b in buttons)b.Height=bh;}finally{toolsRow.ResumeLayout(true);fittingTools=false;}}toolsRow.SizeChanged+=(s,e)=>FitTools();FitTools();
+        if(name=="Dati_Chimici"){var searchBar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(48,Font.Height+22),WrapContents=false,Padding=new Padding(0,4,0,4),Margin=Padding.Empty};var filter=new TextBox{Width=280,PlaceholderText="Cerca sostanza o produttore…",Font=UiTheme.Font(12)};var only=new CheckBox{Text="Solo selezionati",AutoSize=true,Margin=new Padding(12,6,0,0),ForeColor=Navy};searchBar.Controls.Add(filter);searchBar.Controls.Add(only);page.Controls.Add(searchBar);searchBar.SendToBack();void Filter(){if(IsDisposed||g.IsDisposed||!g.EndEdit())return;g.CurrentCell=null;foreach(DataGridViewRow row in g.Rows){row.Visible=IsDraft(row)||((!only.Checked||Checked(row,3))&&Enumerable.Range(0,3).Any(i=>CellText(row,i).Contains(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)));}}refreshChemicalFilter=Filter;filter.TextChanged+=(s,e)=>Filter();only.CheckedChanged+=(s,e)=>Filter();g.CellValueChanged+=(s,e)=>{if(!loading&&!updatingDynamic&&only.Checked&&e.RowIndex>=0&&e.ColumnIndex==3)BeginInvoke(new Action(Filter));};g.RowsAdded+=(s,e)=>{if(!loading&&only.Checked)BeginInvoke(new Action(Filter));};}
+
         if(workers){
             var summary=new TableLayoutPanel{Dock=DockStyle.Bottom,Height=146,ColumnCount=4,RowCount=1,BackColor=Bg,Padding=new Padding(0,6,0,0),Margin=Padding.Empty};summary.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             string[] captions={"Direttore tecnico presente","Capocantiere presente","Lavoratori presenti","Addetti alle emergenze presenti"};
@@ -720,11 +749,13 @@ internal sealed class MainForm:Form
                 }finally{fitting=false;}
             }
             fitWorkerSummary=FitSummary;summary.SizeChanged+=(s,e)=>FitSummary();page.Controls.Add(summary);summary.SendToBack();FitSummary();
-        }else{chemicalSummary=new Label{Dock=DockStyle.Bottom,Height=38,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty};page.Controls.Add(chemicalSummary);chemicalSummary.SendToBack();}
+        }else if(name=="Dati_Chimici"){chemicalSummary=new Label{Dock=DockStyle.Bottom,Height=38,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty};page.Controls.Add(chemicalSummary);chemicalSummary.SendToBack();}
         // Ordine Z esplicito: didascalia e toolbar Top, riepilogo Bottom, frame Fill per ultimo.
         var frame=g.Parent!;frame.BringToFront();
+        if(workers)return;
+        int actionIndex=DataColumns(name);
         g.CellPainting+=(sender,e)=>{
-            if(e.RowIndex<0||e.ColumnIndex!=4||e.Graphics is not Graphics gr)return;
+            if(e.RowIndex<0||e.ColumnIndex!=actionIndex||e.Graphics is not Graphics gr)return;
             var row=g.Rows[e.RowIndex];e.PaintBackground(e.CellBounds,true);e.Paint(e.CellBounds,DataGridViewPaintParts.Border);var b=e.CellBounds;
             bool draft=IsDraft(row);int size=Math.Max(1,Math.Min(Math.Max(draft?30:28,(int)Math.Round((draft?30:28)*g.DeviceDpi/96f)),Math.Min(b.Width-10,b.Height-8)));
             var state=gr.Save();try{
@@ -735,7 +766,7 @@ internal sealed class MainForm:Form
             }finally{gr.Restore(state);}
             e.Paint(e.CellBounds,DataGridViewPaintParts.Focus);e.Handled=true;
         };
-        g.CellContentClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=4||e.RowIndex>=g.Rows.Count)return;var row=g.Rows[e.RowIndex]; // non rimuovere durante l'evento interno della griglia
+        g.CellContentClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=actionIndex||e.RowIndex>=g.Rows.Count)return;var row=g.Rows[e.RowIndex]; // non rimuovere durante l'evento interno della griglia
             BeginInvoke(new Action(()=>{if(row.DataGridView!=g||!g.EndEdit())return;if(IsDraft(row)){if(!HasName(row)){g.CurrentCell=row.Cells[0];g.BeginEdit(true);return;}CompactDynamic(name);}else DeleteDynamic(name,row);}));};
     }
     void RefreshWorkerSummary(){if(!grids.TryGetValue("Dati_Lavoratori",out var g)||workerSummary[0]==null)return;
@@ -745,77 +776,98 @@ internal sealed class MainForm:Form
     }
     void UpdateDynamicRow(string name,DataGridViewRow row,int column){
         bool old=updatingDynamic;updatingDynamic=true;try{
-            bool workers=name=="Dati_Lavoratori";int check=workers?2:3;bool selectable=!IsDraft(row)&&HasName(row);
-            row.Cells[check].ReadOnly=!selectable;if(!selectable&&Checked(row,check))row.Cells[check].Value=false;
-            if(!workers)return;
+            if(name=="Dati_Chimici"){bool selectable=!IsDraft(row)&&HasName(row);row.Cells[3].ReadOnly=!selectable;if(!selectable)row.Cells[3].Value=false;return;}
+            if(name!="Dati_Lavoratori")return;
+            if(column==3)row.Cells[1].Value=PersonnelRules.Role(WorkerGroup(CellText(row,1)),Checked(row,3));
+            else row.Cells[3].Value=EmergencyRole(CellText(row,1));
             string group=WorkerGroup(CellText(row,1));
-            if(selectable&&Checked(row,2)&&group.Length>0&&(column==1||column==2)){
-                var replaced=new List<string>();foreach(DataGridViewRow other in row.DataGridView!.Rows)if(other!=row&&Checked(other,2)&&WorkerGroup(CellText(other,1))==group){replaced.Add(CellText(other,0));other.Cells[2].Value=false;other.Cells[3].Value=false;}
-                if(workerHelp!=null)workerHelp.Text=replaced.Count>0?"Deselezionato automaticamente: "+string.Join(", ",replaced):"Seleziona i lavoratori presenti in cantiere.";
+            if(Checked(row,2)&&group.Length>0&&(column==1||column==2)){
+                foreach(DataGridViewRow other in row.DataGridView!.Rows)if(other!=row&&Checked(other,2)&&WorkerGroup(CellText(other,1))==group)other.Cells[2].Value=false;
             }
-            row.Cells[3].Value=selectable&&Checked(row,2)&&EmergencyRole(CellText(row,1));
+            if(column>=0)SyncLeaders();
         }finally{updatingDynamic=old;}
     }
-    void EnsureDraft(string name){var g=grids[name];if(g.Rows.Cast<DataGridViewRow>().Any(IsDraft))return;int i=g.Rows.Add();var row=g.Rows[i];row.Tag=DraftRow;row.Cells[4].ToolTipText="Aggiungi alla lista";row.Cells[name=="Dati_Lavoratori"?2:3].ReadOnly=true;g.InvalidateRow(i);}
-    void CompactDynamic(string name){var g=grids[name];if(!g.EndEdit())return;bool old=updatingDynamic;updatingDynamic=true;g.SuspendLayout();bool changed=false;
-        try{for(int i=g.Rows.Count-1;i>=0;i--){var row=g.Rows[i];if(IsDraft(row)){if(!HasName(row))continue;row.Tag=null;row.Cells[4].ToolTipText="Elimina dall'archivio";UpdateDynamicRow(name,row,-1);changed=true;}else if(!HasData(name,row)){g.Rows.RemoveAt(i);changed=true;}}EnsureDraft(name);}
-        finally{g.ResumeLayout(true);updatingDynamic=old;}if(changed)Mark();RefreshGridCounter(name);
+    void EnsureDraft(string name){var g=grids[name];if(g.Rows.Cast<DataGridViewRow>().Any(IsDraft))return;int i=g.Rows.Add();var row=g.Rows[i];row.Tag=DraftRow;row.Cells[DataColumns(name)].ToolTipText="Aggiungi alla lista";if(name=="Dati_Chimici")row.Cells[3].ReadOnly=true;g.InvalidateRow(i);}
+    void CompactDynamic(string name){if(!DynamicGrid(name))return;var g=grids[name];if(!g.EndEdit())return;bool old=updatingDynamic;updatingDynamic=true;g.SuspendLayout();bool changed=false;
+        try{for(int i=g.Rows.Count-1;i>=0;i--){var row=g.Rows[i];if(IsDraft(row)){if(!HasName(row))continue;row.Tag=name=="Rubrica_PERSONALE"?Guid.NewGuid().ToString("N"):null;row.Cells[DataColumns(name)].ToolTipText="Elimina dall'archivio";UpdateDynamicRow(name,row,-1);changed=true;}else if(!HasData(name,row)){g.Rows.RemoveAt(i);changed=true;}}EnsureDraft(name);}
+        finally{g.ResumeLayout(true);updatingDynamic=old;}if(changed)MarkGrid(name);RefreshGridCounter(name);
     }
     void DeleteDynamic(string name,DataGridViewRow row){var g=grids[name];if(!g.EndEdit()||row.DataGridView!=g||IsDraft(row))return;
-        string title=name=="Dati_Lavoratori"?"Elimina lavoratore":"Elimina prodotto chimico";
-        if(MessageBox.Show("Vuoi eliminare definitivamente "+(HasName(row)?CellText(row,0):"questa riga")+" dall'archivio?",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(name=="Rubrica_PERSONALE"&&grids["Dati_Lavoratori"].Rows.Cast<DataGridViewRow>().Any(w=>Equals(w.Tag,row.Tag)&&Checked(w,2))){Error("Deseleziona prima il lavoratore nel cantiere corrente.");return;}
+        if(MessageBox.Show("Vuoi eliminare definitivamente "+(HasName(row)?CellText(row,0):"questa riga")+" dall'archivio? I POS già emessi restano invariati.","Elimina voce",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         bool old=updatingDynamic;updatingDynamic=true;try{g.Rows.Remove(row);EnsureDraft(name);}finally{updatingDynamic=old;}MarkGrid(name);
     }
-    void BulkSelect(string name,bool value){var g=grids[name];if(!g.EndEdit())return;CompactDynamic(name);bool old=updatingDynamic;updatingDynamic=true;g.SuspendLayout();try{foreach(DataGridViewRow row in g.Rows){if(IsDraft(row)||!HasName(row))continue;if(name=="Dati_Lavoratori"){if(!value||WorkerGroup(CellText(row,1)).Length==0)row.Cells[2].Value=value;row.Cells[3].Value=Checked(row,2)&&EmergencyRole(CellText(row,1));}else row.Cells[3].Value=value;}}finally{g.ResumeLayout(true);updatingDynamic=old;}if(name=="Dati_Lavoratori"&&workerHelp!=null)workerHelp.Text=value?"Selezionati i tecnici; DT e capocantiere invariati.":"Seleziona i lavoratori presenti in cantiere.";MarkGrid(name);}
-    List<string> WorkerIssues(){var result=new List<string>();var present=model.Workers.Where(w=>PosData.Yes(PosData.Cell(w,2))).ToList();foreach(var group in new[]{"DT","CC"})if(present.Count(w=>WorkerGroup(PosData.Cell(w,1))==group)>1)result.Add(group=="DT"?"Seleziona un solo direttore tecnico di cantiere nel tab Lavoratori.":"Seleziona un solo capocantiere nel tab Lavoratori (anche se addetto alle emergenze).");foreach(var w in present)if(!WorkerRoles.Contains(PosData.Cell(w,1),StringComparer.OrdinalIgnoreCase))result.Add("Verifica la mansione di "+PosData.Cell(w,0)+" nel tab Lavoratori.");return result;}
-    void UpdateContact(string suffix){var rows=suffix=="DT"?model.DT:model.CC;var r=rows.FirstOrDefault(x=>string.Equals(x[0],fields["NOME_"+suffix].Text,StringComparison.OrdinalIgnoreCase));fields["TEL_"+suffix].Text=r==null?"":r[1];fields["EMAIL_"+suffix].Text=r==null?"":r[2];}
+    void BulkSelect(string name,bool value){var g=grids[name];if(!g.EndEdit())return;CompactDynamic(name);bool old=updatingDynamic;updatingDynamic=true;g.SuspendLayout();try{foreach(DataGridViewRow row in g.Rows){if(IsDraft(row)||!HasName(row))continue;if(name=="Dati_Lavoratori"){if(!value||WorkerGroup(CellText(row,1)).Length==0)row.Cells[2].Value=value;}else row.Cells[3].Value=value;}if(name=="Dati_Lavoratori")SyncLeaders();}finally{g.ResumeLayout(true);updatingDynamic=old;}if(name=="Dati_Lavoratori"&&workerHelp!=null)workerHelp.Text=value?"Selezionati i tecnici; DT e capocantiere invariati.":"Seleziona i lavoratori presenti in cantiere.";MarkGrid(name);if(name=="Dati_Chimici")refreshChemicalFilter?.Invoke();}
+    List<string> WorkerIssues(){var result=new List<string>();var present=model.Workers.Where(w=>PosData.Yes(PosData.Cell(w,2))).ToList();foreach(var group in new[]{"DT","CC"})if(present.Count(w=>WorkerGroup(PosData.Cell(w,1))==group)>1)result.Add(group=="DT"?"Seleziona un solo direttore tecnico di cantiere nel tab Lavoratori.":"Seleziona un solo capocantiere nel tab Lavoratori (anche se addetto alle emergenze).");foreach(var w in present){if(!WorkerRoles.Contains(PosData.Cell(w,1),StringComparer.OrdinalIgnoreCase))result.Add("Verifica la mansione di "+PosData.Cell(w,0)+" nel tab Lavoratori.");if(!model.Personnel.Any(p=>PosData.Cell(p,3)==PosData.Cell(w,4)))result.Add("Anagrafica personale mancante: "+PosData.Cell(w,0));}return result;}
+    sealed record PersonChoice(string Id,string Display){public override string ToString()=>Display;}
+    void UpdateContact(string suffix){var id=((ComboBox)fields["NOME_"+suffix]).SelectedItem is PersonChoice choice?choice.Id:"";var r=model.Personnel.FirstOrDefault(x=>PosData.Cell(x,3)==id);fields["TEL_"+suffix].Text=r==null?"":PosData.Cell(r,1);fields["EMAIL_"+suffix].Text=r==null?"":PosData.Cell(r,2);}
+    void SyncLeaders(){if(!grids.TryGetValue("Dati_Lavoratori",out var g))return;bool old=updatingDynamic;updatingDynamic=true;try{foreach(var key in new[]{"DT","CC"}){var matches=g.Rows.Cast<DataGridViewRow>().Where(w=>Checked(w,2)&&WorkerGroup(CellText(w,1))==key).ToList();var cb=(ComboBox)fields["NOME_"+key];string id=matches.Count==1?Convert.ToString(matches[0].Tag)??"":"";cb.SelectedIndex=Math.Max(0,cb.Items.Cast<PersonChoice>().ToList().FindIndex(x=>x.Id==id));UpdateContact(key);}}finally{updatingDynamic=old;}}
+    void AssignLeader(string group,string id){var g=grids["Dati_Lavoratori"];if(!g.EndEdit())return;bool old=updatingDynamic;updatingDynamic=true;try{
+        var selected=g.Rows.Cast<DataGridViewRow>().FirstOrDefault(w=>id.Length>0&&Equals(w.Tag,id));
+        foreach(DataGridViewRow w in g.Rows){if(w==selected)continue;if(WorkerGroup(CellText(w,1))==group&&Checked(w,2))w.Cells[2].Value=false;}
+        if(selected!=null){selected.Cells[1].Value=PersonnelRules.Role(group,Checked(selected,3));selected.Cells[2].Value=true;}
+        SyncLeaders();
+    }finally{updatingDynamic=old;}MarkGrid("Dati_Lavoratori");}
     void EnableSubs(){if(subTable==null||subCard==null)return;subTable.SuspendLayout();for(int i=0;i<PosData.MaxSubs;i++){bool visible=i<SubCount;subTable.RowStyles[i+1].Height=visible?subRowHeight:0;subs[i].Visible=visible;subLabels[i].Visible=visible;}subCard.Height=subRowHeight*(SubCount+1)+46+30;subTable.ResumeLayout(true);}
     void Mark(){if(!loading){dirty=true;lastEdit=Environment.TickCount64;status.Text="Modifiche da salvare…";}}
     void MarkGrid(string name){if(!loading){if(IsRubric(name))changedRubrics.Add(name);else RefreshGridCounter(name);}Mark();}
     void LoadGrid(string name,List<string[]> rows){var g=grids[name];g.Rows.Clear();foreach(var row in rows){
-        int columns=DynamicGrid(name)?4:g.Columns.Count;object[] values=Enumerable.Range(0,columns).Select(i=>g.Columns[i] is DataGridViewCheckBoxColumn?(object)PosData.Yes(PosData.Cell(row,i)):(name=="Dati_Chimici"&&i<2?PosData.Cell(row,i).ToUpperInvariant():PosData.Cell(row,i))).ToArray();
-        if(DynamicGrid(name)&&string.IsNullOrWhiteSpace(PosData.Cell(row,0))&&string.IsNullOrWhiteSpace(PosData.Cell(row,1))&&(name=="Dati_Lavoratori"||string.IsNullOrWhiteSpace(PosData.Cell(row,2))))continue;
+        int columns=DynamicGrid(name)?DataColumns(name):g.Columns.Count;object[] values=Enumerable.Range(0,columns).Select(i=>g.Columns[i] is DataGridViewCheckBoxColumn?(object)PosData.Yes(PosData.Cell(row,i)):(name=="Dati_Chimici"&&i<2?PosData.Cell(row,i).ToUpperInvariant():PosData.Cell(row,i))).ToArray();
+        if(DynamicGrid(name)&&Enumerable.Range(0,name=="Dati_Chimici"?3:columns).All(i=>string.IsNullOrWhiteSpace(PosData.Cell(row,i))))continue;
         if(name=="Dati_Lavoratori"){
-            int index=g.Rows.Add();var gridRow=g.Rows[index];var role=(DataGridViewComboBoxCell)gridRow.Cells[1];string raw=PosData.Cell(row,1).Trim();string canonical=WorkerRoles.FirstOrDefault(x=>x.Equals(raw,StringComparison.OrdinalIgnoreCase))??raw;if(canonical.Length>0&&!role.Items.Contains(canonical))role.Items.Add(canonical);gridRow.Cells[0].Value=values[0];role.Value=canonical.Length>0?canonical:null;gridRow.Cells[2].Value=values[2];UpdateDynamicRow(name,gridRow,-1);gridRow.Cells[4].ToolTipText="Elimina dall'archivio";
-        }else{int index=g.Rows.Add(values);if(DynamicGrid(name)){var gridRow=g.Rows[index];UpdateDynamicRow(name,gridRow,-1);gridRow.Cells[4].ToolTipText="Elimina dall'archivio";}}
-    }if(DynamicGrid(name))EnsureDraft(name);}
+            int index=g.Rows.Add();var gridRow=g.Rows[index];var role=(DataGridViewComboBoxCell)gridRow.Cells[1];string raw=PosData.Cell(row,1).Trim();string canonical=WorkerRoles.FirstOrDefault(x=>x.Equals(raw,StringComparison.OrdinalIgnoreCase))??raw;if(canonical.Length>0&&!role.Items.Contains(canonical))role.Items.Add(canonical);gridRow.Cells[0].Value=values[0];role.Value=canonical.Length>0?canonical:WorkerRoles[4];gridRow.Cells[2].Value=values[2];gridRow.Tag=PosData.Cell(row,4);var person=model.Personnel.FirstOrDefault(x=>PosData.Cell(x,3)==PosData.Cell(row,4));if(person!=null)gridRow.Cells[0].ToolTipText=PosData.Cell(person,1)+"  "+PosData.Cell(person,2);UpdateDynamicRow(name,gridRow,-1);
+        }else{int index=g.Rows.Add(values);if(DynamicGrid(name)){var gridRow=g.Rows[index];if(name=="Rubrica_PERSONALE")gridRow.Tag=PosData.Cell(row,3);UpdateDynamicRow(name,gridRow,-1);gridRow.Cells[columns].ToolTipText="Elimina dall'archivio";}}
+    }if(DynamicGrid(name))EnsureDraft(name);if(name=="Dati_Lavoratori"){int width=WorkerRoles.Max(x=>TextRenderer.MeasureText(x,g.Font).Width)+Math.Max(44,SystemInformation.VerticalScrollBarWidth+26);g.Columns[1].MinimumWidth=width;g.Columns[1].Width=Math.Max(width,g.Columns[1].Width);if(g.Columns[1] is DataGridViewComboBoxColumn combo)combo.DropDownWidth=width;int names=rows.Select(x=>TextRenderer.MeasureText(PosData.Cell(x,0),g.Font).Width+30).DefaultIfEmpty(180).Max();g.Columns[0].MinimumWidth=Math.Max(180,names);}}
     void Choices(ComboBox cb,IEnumerable<string> names){
         var options=names.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if(cb.Items.Cast<object>().Select(x=>Convert.ToString(x)??"").SequenceEqual(options,StringComparer.Ordinal))return;
         var text=cb.Text;cb.BeginUpdate();try{cb.Items.Clear();cb.Items.AddRange(options.Cast<object>().ToArray());cb.Text=text;}finally{cb.EndUpdate();}
     }
-    void RefreshChoices(){bool old=loading;loading=true;Choices((ComboBox)fields["NOME_DT"],model.DT.Select(x=>x[0]));Choices((ComboBox)fields["NOME_CC"],model.CC.Select(x=>x[0]));foreach(var cb in subs)Choices(cb,model.SubDirectory.Select(x=>x[0]));UpdateContact("DT");UpdateContact("CC");loading=old;}
+    void RefreshChoices(){bool old=loading;loading=true;try{var names=new List<PersonChoice>{new("","")};foreach(var person in model.Personnel){string name=PosData.Cell(person,0),id=PosData.Cell(person,3);if(id.Length==0)continue;bool duplicate=model.Personnel.Count(x=>PosData.Cell(x,0).Equals(name,StringComparison.OrdinalIgnoreCase))>1;names.Add(new(id,duplicate?name+" ["+(PosData.Cell(person,2).Length>0?PosData.Cell(person,2):id.Substring(0,Math.Min(6,id.Length)))+"]":name));}foreach(var key in new[]{"DT","CC"}){var cb=(ComboBox)fields["NOME_"+key];cb.Items.Clear();cb.Items.AddRange(names.Cast<object>().ToArray());cb.SelectedIndex=0;}foreach(var cb in subs)Choices(cb,model.SubDirectory.Select(x=>x[0]));SyncLeaders();}finally{loading=old;}}
     void SyncRubricChoices(){
         if(changedRubrics.Count==0)return;bool old=loading;loading=true;
         try{
-            if(changedRubrics.Contains("Rubrica_DT")){model.DT=Rows("Rubrica_DT",0);Choices((ComboBox)fields["NOME_DT"],model.DT.Select(x=>x[0]));UpdateContact("DT");}
-            if(changedRubrics.Contains("Rubrica_CC")){model.CC=Rows("Rubrica_CC",0);Choices((ComboBox)fields["NOME_CC"],model.CC.Select(x=>x[0]));UpdateContact("CC");}
-            if(changedRubrics.Contains("Rubrica_SUB")){model.SubDirectory=Rows("Rubrica_SUB",0);foreach(var cb in subs)Choices(cb,model.SubDirectory.Select(x=>x[0]));}
+            if(changedRubrics.Contains("Rubrica_PERSONALE")){
+                CompactDynamic("Rubrica_PERSONALE");var next=Rows("Rubrica_PERSONALE",0);
+                if(next.Any(x=>string.IsNullOrWhiteSpace(x[0])))throw new InvalidOperationException("Completa il nominativo nella rubrica Personale aziendale.");
+                if(next.GroupBy(x=>x[3],StringComparer.Ordinal).Any(x=>x.Count()>1))throw new InvalidOperationException("Identificativo personale duplicato.");
+                if(next.GroupBy(x=>x[0]+"|"+x[1]+"|"+x[2],StringComparer.OrdinalIgnoreCase).Any(x=>x.Count()>1))throw new InvalidOperationException("Due nominativi hanno gli stessi dati: verifica la rubrica e distingui eventuali omonimie mediante i recapiti.");
+                model.Workers=Rows("Dati_Lavoratori",0);
+                foreach(var prev in catalog.Personnel){string id=PosData.Cell(prev,3);var person=next.FirstOrDefault(x=>x[3]==id);if(person==null){if(model.Workers.Any(w=>w[4]==id&&PosData.Yes(w[2])))throw new InvalidOperationException("Deseleziona prima il lavoratore "+prev[0]+" nel cantiere corrente.");model.Workers.RemoveAll(w=>w[4]==id);model.Personnel.RemoveAll(x=>x[3]==id);}else if(!person.SequenceEqual(prev)){model.Personnel.RemoveAll(x=>x[3]==id);model.Personnel.Add((string[])person.Clone());foreach(var w in model.Workers.Where(w=>w[4]==id))w[0]=person[0];}}
+                catalog.Personnel=next.Select(x=>(string[])x.Clone()).ToList();PersonnelRules.MergeWorkers(model,catalog.Personnel);LoadGrid("Dati_Lavoratori",model.Workers);RefreshChoices();catalog.Save(PosCatalog.PathFor(layout));
+            }
+            if(changedRubrics.Contains("Rubrica_SUB")){CompactDynamic("Rubrica_SUB");model.SubDirectory=Rows("Rubrica_SUB",0);foreach(var cb in subs)Choices(cb,model.SubDirectory.Select(x=>x[0]));}
             changedRubrics.Clear();
-        }finally{loading=old;}
+        }finally{loading=old;}RefreshAllCounters();
     }
-    void Populate(){loading=true;ApplyCoordinatorLink(false);if(workerHelp!=null)workerHelp.Text="Seleziona i lavoratori presenti in cantiere.";LoadGrid("Dati_Lavoratori",model.Workers);LoadGrid("Dati_Chimici",model.Chemicals);LoadGrid("Schede",model.Jobs);LoadGrid("Rubrica_DT",model.DT);LoadGrid("Rubrica_CC",model.CC);LoadGrid("Rubrica_SUB",model.SubDirectory);foreach(var key in PosData.Keys){if(fields[key] is MoneyTextBox money)money.LoadAmount(model.Get(key));else if((key is "DATA" or "I_LAV" or "F_LAV")&&TryWorkDate(model.Get(key),out var date))fields[key].Text=date.ToString("dd/MM/yyyy",Italian);else fields[key].Text=model.Get(key);}ApplyCoordinatorLink(model.CspEqualsCse);committedStart=fields["I_LAV"].Text;UpdateDateControls();count.SelectedIndex=Math.Clamp(model.SubCount,0,PosData.MaxSubs);for(int i=0;i<PosData.MaxSubs;i++)subs[i].Text=model.Subs.ElementAtOrDefault(i)??"";RefreshChoices();EnableSubs();changedRubrics.Clear();loading=false;dirty=false;RefreshAllCounters();}
-    List<string[]> Rows(string name,int required){var g=grids[name];var list=new List<string[]>();foreach(DataGridViewRow row in g.Rows){if(row.IsNewRow)continue;int columns=DynamicGrid(name)?4:g.Columns.Count;var cells=Enumerable.Range(0,columns).Select(i=>row.Cells[i] is DataGridViewCheckBoxCell?(Checked(row,i)?"1":"0"):CellText(row,i)).ToArray();if(DynamicGrid(name)){if(!HasData(name,row))continue;if(IsDraft(row)||!HasName(row))cells[name=="Dati_Lavoratori"?2:3]="0";if(name=="Dati_Lavoratori")cells[3]=PosData.Yes(cells[2])&&EmergencyRole(cells[1])?"1":"0";list.Add(cells);}else if(!string.IsNullOrWhiteSpace(cells[required]))list.Add(cells);}return list;}
-    void Snapshot(){foreach(var g in grids.Values)if(!g.EndEdit())throw new InvalidOperationException("Completa la modifica della cella prima del salvataggio.");SyncRubricChoices();SyncCoordinator();model.CspEqualsCse=coordinatorsLinked;foreach(var key in PosData.Keys)model.Fields[key]=fields[key].Text;model.SubCount=SubCount;model.Subs=subs.Select(x=>x.Text.Trim()).ToArray();model.Workers=Rows("Dati_Lavoratori",0);model.Chemicals=Rows("Dati_Chimici",0);foreach(var row in model.Chemicals){row[0]=row[0].ToUpperInvariant();row[1]=row[1].ToUpperInvariant();}model.Jobs=Rows("Schede",1);model.DT=Rows("Rubrica_DT",0);model.CC=Rows("Rubrica_CC",0);model.SubDirectory=Rows("Rubrica_SUB",0);model.Lookup();}
-    bool Save(bool show){try{Snapshot();if(PosCatalog.ApplyEdits(catalog,model,catalogBaseline)||!File.Exists(PosCatalog.PathFor(layout)))catalog.Save(PosCatalog.PathFor(layout));catalogBaseline=model.Clone();model.Save(layout.State);dirty=false;status.Text="Ultimo salvataggio: "+DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");return true;}catch(Exception ex){status.Text="Salvataggio non riuscito: "+ex.Message;if(show)Error(ex.Message);return false;}}
-    void Import(){using var d=new OpenFileDialog{Filter="Excel con macro (*.xlsm)|*.xlsm|Excel (*.xlsx)|*.xlsx",Title="Seleziona il tuo Generatore_POS.xlsm",InitialDirectory=layout.Root};if(d.ShowDialog()!=DialogResult.OK)return;if(MessageBox.Show("Importare tutti gli otto fogli? I dati dell'applicazione saranno sostituiti; il file Excel originale non verrà modificato.","Importa Excel",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;var imported=ExcelImport.Read(d.FileName);if(!Save(true))return;if(File.Exists(layout.State))File.Copy(layout.State,layout.State+".bak",true);model=imported;catalog=PosCatalog.From(imported);catalog.Save(PosCatalog.PathFor(layout));catalogBaseline=imported.Clone();Populate();Save(true);var issues=WorkerIssues();issues.AddRange(DateAmountIssues());MessageBox.Show("Importazione completata. Verifica le selezioni prima di generare."+(issues.Count>0?"\n\n"+string.Join("\n",issues):""),"Myrtha POS");}
-    void Reset(){if(MessageBox.Show("Avviare un nuovo cantiere? I dati anagrafici saranno azzerati. Le selezioni ancora presenti nelle rubriche generali resteranno disponibili; i POS già archiviati non verranno modificati.","Azzera dati cantiere",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;if(!Save(true))return;
+    void Populate(){loading=true;PersonnelRules.Migrate(model);PersonnelRules.MergeWorkers(model,catalog.Personnel);ApplyCoordinatorLink(false);if(workerHelp!=null)workerHelp.Text="Seleziona i lavoratori presenti in cantiere.";LoadGrid("Dati_Lavoratori",model.Workers);LoadGrid("Dati_Chimici",model.Chemicals);LoadGrid("Schede",model.Jobs);LoadGrid("Rubrica_PERSONALE",catalog.Personnel);LoadGrid("Rubrica_SUB",model.SubDirectory);foreach(var key in PosData.Keys){if(key is "NOME_DT" or "NOME_CC")continue;if(fields[key] is MoneyTextBox money)money.LoadAmount(model.Get(key));else if((key is "DATA" or "I_LAV" or "F_LAV")&&TryWorkDate(model.Get(key),out var date))fields[key].Text=date.ToString("dd/MM/yyyy",Italian);else fields[key].Text=model.Get(key);}ApplyCoordinatorLink(model.CspEqualsCse);committedStart=fields["I_LAV"].Text;UpdateDateControls();count.SelectedIndex=Math.Clamp(model.SubCount,0,PosData.MaxSubs);for(int i=0;i<PosData.MaxSubs;i++)subs[i].Text=model.Subs.ElementAtOrDefault(i)??"";RefreshChoices();EnableSubs();changedRubrics.Clear();loading=false;dirty=false;refreshChemicalFilter?.Invoke();RefreshAllCounters();}
+    List<string[]> Rows(string name,int required){var g=grids[name];var list=new List<string[]>();foreach(DataGridViewRow row in g.Rows){if(row.IsNewRow)continue;int columns=DynamicGrid(name)?DataColumns(name):g.Columns.Count;var cells=Enumerable.Range(0,columns).Select(i=>row.Cells[i] is DataGridViewCheckBoxCell?(Checked(row,i)?"1":"0"):CellText(row,i)).ToArray();if(DynamicGrid(name)){if(!HasData(name,row))continue;if(name=="Dati_Chimici"&&(IsDraft(row)||!HasName(row)))cells[3]="0";if(name=="Rubrica_PERSONALE"){if(IsDraft(row))throw new InvalidOperationException("Completa e aggiungi il lavoratore nella rubrica.");cells=cells.Append(Convert.ToString(row.Tag)??"").ToArray();}list.Add(cells);}else if(!string.IsNullOrWhiteSpace(cells[required])){if(name=="Dati_Lavoratori")cells=cells.Append(Convert.ToString(row.Tag)??"").ToArray();list.Add(cells);}}return list;}
+    void Snapshot(){foreach(var g in grids.Values)if(!g.EndEdit())throw new InvalidOperationException("Completa la modifica della cella prima del salvataggio.");SyncRubricChoices();SyncCoordinator();model.CspEqualsCse=coordinatorsLinked;foreach(var key in PosData.Keys)model.Fields[key]=fields[key].Text;model.SubCount=SubCount;model.Subs=subs.Select(x=>x.Text.Trim()).ToArray();model.Workers=Rows("Dati_Lavoratori",0);model.Chemicals=Rows("Dati_Chimici",0);foreach(var row in model.Chemicals){row[0]=row[0].ToUpperInvariant();row[1]=row[1].ToUpperInvariant();}model.Jobs=Rows("Schede",1);model.SubDirectory=Rows("Rubrica_SUB",0);model.Lookup();}
+    bool Save(bool show){try{Snapshot();if(PosCatalog.ApplyEdits(catalog,model,catalogBaseline)||!File.Exists(PosCatalog.PathFor(layout))||catalogMigrationPending){catalog.Save(PosCatalog.PathFor(layout));catalogMigrationPending=false;}catalogBaseline=model.Clone();model.Save(layout.State);dirty=false;status.Text="Ultimo salvataggio: "+DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");return true;}catch(Exception ex){status.Text="Salvataggio non riuscito: "+ex.Message;if(show)Error(ex.Message);return false;}}
+    void Import(){using var d=new OpenFileDialog{Filter="Excel con macro (*.xlsm)|*.xlsm|Excel (*.xlsx)|*.xlsx",Title="Seleziona il tuo Generatore_POS.xlsm",InitialDirectory=layout.Root};if(d.ShowDialog()!=DialogResult.OK)return;if(MessageBox.Show("Importare tutti gli otto fogli? I dati dell'applicazione saranno sostituiti; il file Excel originale non verrà modificato.","Importa Excel",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;var imported=ExcelImport.Read(d.FileName);if(!Save(true))return;if(File.Exists(layout.State))File.Copy(layout.State,layout.State+".bak",true);model=imported;catalog=PosCatalog.From(imported);catalog.Save(PosCatalog.PathFor(layout));catalogBaseline=imported.Clone();Populate();Save(true);var issues=WorkerIssues();issues.AddRange(DateAmountIssues());issues.AddRange(model.MigrationNotes);MessageBox.Show("Importazione completata. Verifica le selezioni prima di generare."+(issues.Count>0?"\n\n"+string.Join("\n",issues):""),"Myrtha POS");}
+    void Reset(){if(MessageBox.Show("Avviare un nuovo cantiere? I dati anagrafici saranno azzerati. Le selezioni ancora presenti nelle rubriche generali resteranno disponibili; i POS già archiviati non verranno modificati.","Nuovo POS",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;if(!Save(true))return;
         if(File.Exists(layout.State))File.Copy(layout.State,layout.State+".prima-reset.bak",true);
         var next=PosCatalog.ForNew(model,catalog);model=next;catalogBaseline=next.Clone();Populate();Mark();Save(true);ShowPage("Dati_Cantiere");}
     void ShowArchive(){
         if(!Save(true))return;
         var projects=PosArchive.Scan(layout);
-        using var dialog=new Form{Text="MyrthaPOS | Archivio POS",StartPosition=FormStartPosition.CenterParent,Size=new Size(Math.Min(1180,Screen.FromControl(this).WorkingArea.Width-20),Math.Min(800,Screen.FromControl(this).WorkingArea.Height-20)),MinimumSize=new Size(650,480),BackColor=Bg,Font=Font,ShowInTaskbar=false};
+        using var dialog=new Form{AutoScaleMode=AutoScaleMode.None,Text="MyrthaPOS | Archivio POS",StartPosition=FormStartPosition.CenterParent,Size=new Size(Math.Min(1180,Screen.FromControl(this).WorkingArea.Width-20),Math.Min(800,Screen.FromControl(this).WorkingArea.Height-20)),MinimumSize=new Size(Math.Min(800,Screen.FromControl(this).WorkingArea.Width-20),Math.Min(620,Screen.FromControl(this).WorkingArea.Height-20)),BackColor=Bg,Font=Font,ShowInTaskbar=false};
         var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=7,Padding=new Padding(14)};body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        foreach(var style in new[]{new RowStyle(SizeType.Absolute,48),new RowStyle(SizeType.Absolute,44),new RowStyle(SizeType.Percent,42),new RowStyle(SizeType.Absolute,46),new RowStyle(SizeType.Percent,58),new RowStyle(SizeType.Absolute,58),new RowStyle(SizeType.Absolute,48)})body.RowStyles.Add(style);dialog.Controls.Add(body);
-        body.Controls.Add(new Label{Text=$"Archivio POS   |   {projects.Count} cantieri   ·   {projects.Sum(p=>p.Project.Revisions.Count)} POS generati",Dock=DockStyle.Fill,Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft},0,0);
-        var search=new TextBox{Dock=DockStyle.Fill,PlaceholderText="Cerca per nome, indirizzo o numero cantiere...",Font=new Font("Segoe UI",11)};body.Controls.Add(search,0,1);
-        DataGridView Grid(string[] headers){var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,BackgroundColor=Color.White,EnableHeadersVisualStyles=false,RowTemplate={Height=40}};grid.ColumnHeadersDefaultCellStyle.BackColor=Navy;grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI",10,FontStyle.Bold);grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(241,245,247);foreach(var h in headers)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=h,SortMode=DataGridViewColumnSortMode.NotSortable});return grid;}
-        var list=Grid(new[]{"N.","Cantiere","Indirizzo","Ultima rev.","Data"});list.Columns[0].FillWeight=35;list.Columns[1].FillWeight=150;list.Columns[2].FillWeight=150;body.Controls.Add(list,0,2);
-        var detail=new Label{Dock=DockStyle.Fill,Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};body.Controls.Add(detail,0,3);
-        var history=Grid(new[]{"Revisione","Data","Descrizione"});history.Columns[0].FillWeight=40;history.Columns[1].FillWeight=60;history.Columns[2].FillWeight=200;body.Controls.Add(history,0,4);
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};body.Controls.Add(actions,0,5);
-        var other=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};body.Controls.Add(other,0,6);
+        foreach(var style in new[]{new RowStyle(SizeType.Absolute,Math.Max(54,Font.Height+26)),new RowStyle(SizeType.Absolute,Math.Max(44,Font.Height+14)),new RowStyle(SizeType.Percent,42),new RowStyle(SizeType.Absolute,0),new RowStyle(SizeType.Percent,58),new RowStyle(SizeType.Absolute,116),new RowStyle(SizeType.Absolute,62)})body.RowStyles.Add(style);dialog.Controls.Add(body);
+        var archiveHeader=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty,BackColor=Bg};archiveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));archiveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Math.Max(160,TextRenderer.MeasureText("Cantieri archiviati",Font).Width+30)));archiveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Math.Max(160,TextRenderer.MeasureText("POS generati",Font).Width+30)));archiveHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));archiveHeader.Controls.Add(new Label{Text="Archivio POS",Dock=DockStyle.Fill,Font=UiTheme.Font(18,FontStyle.Bold),ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft},0,0);
+        void ArchiveMetric(string label,int value,int col){var card=new RoundedPanel{Dock=DockStyle.Fill,Radius=10,BackColor=Color.White,Margin=new Padding(4),Padding=new Padding(10,4,10,4)};var stack=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1,Margin=Padding.Empty};stack.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(24,Font.Height+4)));stack.RowStyles.Add(new RowStyle(SizeType.Percent,100));stack.Controls.Add(new Label{Text=label,Dock=DockStyle.Fill,Font=UiTheme.Font(10),ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty},0,0);stack.Controls.Add(new Label{Text=value.ToString(),Dock=DockStyle.Fill,Font=UiTheme.Font(18,FontStyle.Bold),ForeColor=Teal,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty},0,1);card.Controls.Add(stack);archiveHeader.Controls.Add(card,col,0);}
+        ArchiveMetric("Cantieri archiviati",projects.Count,1);ArchiveMetric("POS generati",projects.Sum(p=>p.Project.Revisions.Count),2);body.Controls.Add(archiveHeader,0,0);body.RowStyles[0].Height=Math.Max(88,Font.Height*3+18);
+        var search=new TextBox{Dock=DockStyle.Fill,PlaceholderText="Cerca per nome, indirizzo o numero cantiere...",Font=UiTheme.Font(12)};body.Controls.Add(search,0,1);
+        DataGridView Grid(string[] headers){var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,BackgroundColor=Color.White,EnableHeadersVisualStyles=false,RowTemplate={Height=40}};UiTheme.StyleGrid(grid);grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;foreach(var h in headers)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=h,SortMode=DataGridViewColumnSortMode.NotSortable});return grid;}
+        var list=Grid(new[]{"N.","Cantiere","Indirizzo","Ultima rev.","Data"});list.Columns[0].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;list.Columns[0].Width=55;list.Columns[1].FillWeight=150;list.Columns[2].FillWeight=180;list.Columns[3].FillWeight=65;list.Columns[4].MinimumWidth=110;
+        var detail=new Label{Dock=DockStyle.Fill,Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+        var history=Grid(new[]{"Revisione","Data","Descrizione"});history.Columns[0].MinimumWidth=112;history.Columns[1].MinimumWidth=120;history.Columns[0].FillWeight=40;history.Columns[1].FillWeight=55;history.Columns[2].FillWeight=200;var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,SplitterWidth=8,BackColor=Bg,Panel1MinSize=25,Panel2MinSize=25,Margin=Padding.Empty};split.Panel1.Controls.Add(list);detail.Dock=DockStyle.Top;detail.Height=Math.Max(46,detail.Font.Height+20);split.Panel2.Controls.Add(history);split.Panel2.Controls.Add(detail);detail.SendToBack();history.BringToFront();body.Controls.Add(split,0,2);body.SetRowSpan(split,3);
+        string archiveWindow=Path.Combine(Path.GetDirectoryName(layout.State)!,"finestra_archivio.txt");double ratio=.45;
+        try{if(File.Exists(archiveWindow)){var parts=File.ReadAllText(archiveWindow).Split(';');if(parts.Length==4&&int.TryParse(parts[0],out int aw)&&int.TryParse(parts[1],out int ah)){var work=Screen.FromControl(this).WorkingArea;dialog.Size=new Size(Math.Clamp(aw,dialog.MinimumSize.Width,Math.Max(dialog.MinimumSize.Width,work.Width-20)),Math.Clamp(ah,dialog.MinimumSize.Height,Math.Max(dialog.MinimumSize.Height,work.Height-20)));if(parts[2]=="1")dialog.WindowState=FormWindowState.Maximized;if(double.TryParse(parts[3],NumberStyles.Float,CultureInfo.InvariantCulture,out double f))ratio=Math.Clamp(f,.15,.85);}}}catch(IOException){}catch(UnauthorizedAccessException){}
+        dialog.Shown+=(s,e)=>{if(split.Height>split.Panel1MinSize+split.Panel2MinSize+split.SplitterWidth)split.SplitterDistance=Math.Clamp((int)(split.Height*ratio),split.Panel1MinSize,split.Height-split.Panel2MinSize-split.SplitterWidth);};
+        dialog.FormClosed+=(s,e)=>{try{var b=dialog.WindowState==FormWindowState.Normal?dialog.Bounds:dialog.RestoreBounds;File.WriteAllText(archiveWindow,string.Join(";",b.Width,b.Height,dialog.WindowState==FormWindowState.Maximized?1:0,(split.Height>0?(double)split.SplitterDistance/split.Height:ratio).ToString(CultureInfo.InvariantCulture)));}catch(IOException){}catch(UnauthorizedAccessException){}};
+        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};body.Controls.Add(actions,0,5);
+        var other=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};body.Controls.Add(other,0,6);
         ArchivedProject? SelectedProject()=>list.SelectedRows.Count==0?null:list.SelectedRows[0].Tag as ArchivedProject;
         PosRevision? SelectedRevision()=>history.SelectedRows.Count==0?null:history.SelectedRows[0].Tag as PosRevision;
         void OpenWord(ArchivedProject p,PosRevision r){string path=PosArchive.FileIn(p.Folder,r.WordFile);if(!File.Exists(path))throw new FileNotFoundException("Documento Word non trovato.",path);Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}
@@ -823,9 +875,9 @@ internal sealed class MainForm:Form
             if(MessageBox.Show(dialog,"Caricare i dati della rev. "+r.Display+" di "+p.Project.Name+"? La bozza corrente sarà sostituita (ne verrà conservata una copia in Dati).","Carica revisione",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             if(p.Project.Revisions.Max(x=>x.Number)>=999999)throw new InvalidOperationException("Numero massimo di revisione raggiunto.");
             var next=PosCatalog.ForRevision(PosArchive.ReadData(p,r),catalog);
-            next.ProjectId=p.Project.Id;next.BaseRevision=r.Number;next.Fields["REVISIONE"]=(p.Project.Revisions.Max(x=>x.Number)+1).ToString("D2");next.Fields["DATA"]=DateTime.Today.ToString("dd/MM/yyyy");next.Fields["REV_DESC"]="";
+            next.ProjectId=p.Project.Id;next.BaseRevision=r.Number;next.Fields["REVISIONE"]=(p.Project.Revisions.Max(x=>x.Number)+1).ToString("D2");next.Fields["DATA"]=(TryWorkDate(p.Project.Revisions.Last().Date,out var lastDate)&&lastDate>DateTime.Today?lastDate:DateTime.Today).ToString("dd/MM/yyyy");next.Fields["REV_DESC"]="";
             if(File.Exists(layout.State))File.Copy(layout.State,layout.State+".prima-revisione.bak",true);
-            model=next;catalogBaseline=next.Clone();Populate();Mark();Save(true);ShowPage("Dati_Cantiere");dialog.Close();
+            model=next;catalogBaseline=next.Clone();Populate();Mark();Save(true);ShowPage("Dati_Cantiere");dialog.Close();if(model.MigrationNotes.Count>0)MessageBox.Show(this,string.Join("\n",model.MigrationNotes),"Verifica dati storici",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
         var openLatest=AddButton(actions,"Apri ultimo Word",()=>{var p=SelectedProject();if(p!=null)OpenWord(p,p.Project.Revisions.Last());},icon:"word",height:42);
         var newRev=AddButton(actions,"Crea nuova revisione",()=>{var p=SelectedProject();if(p!=null)LoadRevision(p,p.Project.Revisions.Last());},true,icon:"word",height:42);
@@ -833,7 +885,8 @@ internal sealed class MainForm:Form
         var loadOld=AddButton(actions,"Carica dati",()=>{var p=SelectedProject();var r=SelectedRevision();if(p!=null&&r!=null)LoadRevision(p,r);},height:42);
         var openFolder=AddButton(other,"Cartella cantiere",()=>{var p=SelectedProject();if(p!=null)OpenFolder(p.Folder);},icon:"folder",height:36);
         AddButton(other,"Apri POS_generati",()=>OpenFolder(layout.Output),icon:"folder",height:36);AddButton(other,"Chiudi",()=>dialog.Close(),height:36);
-        void Buttons(){bool has=SelectedProject()!=null,rev=SelectedRevision()!=null;openLatest.Enabled=newRev.Enabled=openFolder.Enabled=has;openOld.Enabled=loadOld.Enabled=has&&rev;}
+        void FitActions(){int available=Math.Max(1,body.ClientSize.Width-body.Padding.Horizontal-12);foreach(var panel in new[]{actions,other}){int n=panel.Controls.Count;int desired=panel.Controls.Cast<Control>().Max(c=>TextRenderer.MeasureText(c.Text,c.Font).Width+62);int cols=panel==actions?(available>=4*desired?4:2):(available>=3*desired?3:2);int width=Math.Max(1,available/cols-10);foreach(Control c in panel.Controls){c.Width=width;c.Height=Math.Max(48,c.Font.Height+20);if(c is RoundedButton rb)rb.CompactToolbar=width<desired;}int rows=(n+cols-1)/cols;body.RowStyles[panel==actions?5:6].Height=rows*(panel.Controls.Cast<Control>().Max(c=>c.Height)+8)+8;}}dialog.Resize+=(s,e)=>FitActions();dialog.Shown+=(s,e)=>FitActions();FitActions();
+        void Buttons(){bool has=SelectedProject()!=null,rev=SelectedRevision()!=null;openLatest.Enabled=newRev.Enabled=openFolder.Enabled=has;openOld.Enabled=loadOld.Enabled=has&&rev;var r=SelectedRevision();openOld.Text=r==null?"Word selezionato":"Word rev. "+r.Display;loadOld.Text=r==null?"Carica dati":"Carica dati rev. "+r.Display;}
         void History(){history.Rows.Clear();var p=SelectedProject();detail.Text=p==null?"Nessun cantiere selezionato":p.Project.Name+"  |  Storico delle revisioni";if(p!=null)foreach(var r in p.Project.Revisions.OrderByDescending(x=>x.Number)){int i=history.Rows.Add("Rev. "+r.Display,r.Date,r.Description);history.Rows[i].Tag=r;}if(history.Rows.Count>0)history.Rows[0].Selected=true;Buttons();}
         void Filter(){list.Rows.Clear();string q=search.Text.Trim();foreach(var p in projects.Where(x=>(x.Project.Index.ToString("D2")+" "+x.Project.Name+" "+x.Project.Address).Contains(q,StringComparison.OrdinalIgnoreCase))){var latest=p.Project.Revisions.Last();int i=list.Rows.Add(p.Project.Index.ToString("D2"),p.Project.Name,p.Project.Address,latest.Display,latest.Date);list.Rows[i].Tag=p;}if(list.Rows.Count>0)list.Rows[0].Selected=true;History();}
         list.SelectionChanged+=(s,e)=>History();history.SelectionChanged+=(s,e)=>Buttons();search.TextChanged+=(s,e)=>Filter();Filter();dialog.ShowDialog(this);
@@ -845,18 +898,19 @@ internal sealed class MainForm:Form
         body.Controls.Add(new Label{Text="Correggi i seguenti problemi prima di generare il POS:",Dock=DockStyle.Fill,ForeColor=Navy,Font=new Font("Segoe UI",12,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft},0,0);
         body.Controls.Add(new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.White,ForeColor=Navy,Text=string.Join(Environment.NewLine+Environment.NewLine,errors)},0,1);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Padding=new Padding(0,5,0,0)};body.Controls.Add(actions,0,2);
-        AddButton(actions,"Chiudi",()=>dialog.Close(),true,height:42);AddButton(actions,"Apri cartella schede",()=>OpenFolder(layout.Sheets),icon:"folder",height:42);dialog.ShowDialog(this);
+        AddButton(actions,"Chiudi",()=>dialog.Close(),true,height:44);AddButton(actions,"Apri cartella schede",()=>OpenFolder(layout.Sheets),icon:"folder",height:44);dialog.ShowDialog(this);
     }
     void Generate(){
         if(generating)return;
         if(grids.TryGetValue(active,out var editing)&&!editing.EndEdit())return;
-        foreach(var n in new[]{"Dati_Lavoratori","Dati_Chimici"})CompactDynamic(n);
+        CompactDynamic("Dati_Chimici");
         if(!Save(true))return;
         var errors=WordEngine.Check(model,layout);errors.AddRange(WorkerIssues());errors.AddRange(DateAmountIssues());
         if(string.IsNullOrWhiteSpace(model.Get("NOME_CANTIERE")))errors.Add("Inserisci il nome del cantiere.");
         if(!PosArchive.TryRevision(model.Get("REVISIONE"),out _))errors.Add("Inserisci un numero di revisione valido (0-999999).");
         if(!TryWorkDate(model.Get("DATA"),out var posDate))errors.Add("Inserisci la data del POS.");else model.Fields["DATA"]=posDate.ToString("dd/MM/yyyy",Italian);
         if(string.IsNullOrWhiteSpace(model.Get("REV_DESC")))errors.Add("Inserisci la descrizione della revisione.");
+        if(model.ProjectId.Length>0){var entry=PosArchive.Scan(layout).FirstOrDefault(x=>x.Project.Id==model.ProjectId);if(entry!=null&&TryWorkDate(entry.Project.Revisions.Last().Date,out var previousDate)&&TryWorkDate(model.Get("DATA"),out var currentDate)&&currentDate<previousDate)errors.Add("Data POS: non può precedere la data dell’ultima revisione archiviata.");}
         if(errors.Count>0){ShowGenerationErrors(errors);return;}
         if(MessageBox.Show("Generare il Word con il modello e le schede presenti nella cartella? Il risultato deve essere verificato prima dell'uso.","Genera POS",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         string path=GenerateWithProgress();
@@ -871,7 +925,7 @@ internal sealed class MainForm:Form
         using var dialog=new Form{Text="MyrthaPOS - Generazione POS",StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,AutoScaleMode=AutoScaleMode.None,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false,ControlBox=false,BackColor=Bg,Font=Font};
         int Scale(int n)=>(int)Math.Ceiling(n*Math.Max(1f,DeviceDpi/96f));
         using var titleFont=new Font("Segoe UI",15,FontStyle.Bold);
-        using var noteFont=new Font("Segoe UI",11);
+        using var noteFont=UiTheme.Font(12);
         int iconHeight=Scale(104),titleHeight=Math.Max(Scale(45),titleFont.Height*2+8),noteHeight=Math.Max(Scale(40),noteFont.Height*2+8),barHeight=Scale(28),footerHeight=Math.Max(Scale(40),noteFont.Height*2+8),pad=Scale(16);
         var work=Screen.FromControl(this).WorkingArea;
         dialog.ClientSize=new Size(Math.Min(Scale(460),work.Width-40),iconHeight+titleHeight+noteHeight+barHeight+footerHeight+pad*2);
@@ -1045,7 +1099,7 @@ internal sealed class RoundedButton:Button
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hovering=false;Invalidate();}
     public RoundedButton(){Cursor=Cursors.Hand;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);UseVisualStyleBackColor=false;}
     protected override void OnPaint(PaintEventArgs e){if(Width<3||Height<3)return;var g=e.Graphics;g.Clear(Parent?.BackColor??Color.White);g.SmoothingMode=SmoothingMode.AntiAlias;using var path=RoundedGeometry.Path(new Rectangle(0,0,Width-1,Height-1),CardMode?12:8);
-        bool selected=ForeColor==Color.White;Color fill=hovering&&Enabled?(selected?Color.FromArgb(0,110,140):Color.FromArgb(240,248,251)):BackColor;
+        bool selected=ForeColor==Color.White;Color fill=!Enabled?Color.FromArgb(237,241,243):hovering&&Enabled?(selected?Color.FromArgb(0,110,140):Color.FromArgb(240,248,251)):BackColor;
         using var brush=new SolidBrush(fill);using var pen=new Pen(selected?BackColor:Color.FromArgb(165,190,201));g.FillPath(brush,path);g.DrawPath(pen,path);
         if(CardMode&&CompactCard){
             var flagsCompact=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix;
@@ -1073,5 +1127,5 @@ internal sealed class RoundedButton:Button
         }
         var flags=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis;var area=ClientRectangle;
         if(Image!=null){int tw=TextRenderer.MeasureText(Text,Font).Width;int x=Math.Max(8,(Width-Image.Width-6-tw)/2);g.DrawImage(Image,x,(Height-Image.Height)/2,Image.Width,Image.Height);area=new Rectangle(x+Image.Width+6,0,Width-x-Image.Width-12,Height);}
-        TextRenderer.DrawText(g,Text,Font,area,ForeColor,flags);if(Focused&&ShowFocusCues){var r=ClientRectangle;r.Inflate(-5,-5);ControlPaint.DrawFocusRectangle(g,r,ForeColor,BackColor);}}
+        TextRenderer.DrawText(g,Text,Font,area,Enabled?ForeColor:Color.FromArgb(135,148,155),flags);if(Focused&&ShowFocusCues){var r=ClientRectangle;r.Inflate(-5,-5);ControlPaint.DrawFocusRectangle(g,r,ForeColor,BackColor);}}
 }
