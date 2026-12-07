@@ -9,6 +9,10 @@ internal sealed class PosData
     public Dictionary<string,string> Fields {get;set;} = new(StringComparer.OrdinalIgnoreCase);
     public const int MaxSubs=9;
     public int SubCount {get;set;}
+    public string ProjectId {get;set;}="";
+    public int? BaseRevision {get;set;}
+    public List<PosRevision> RevisionHistory {get;set;}=new();
+    public PosData Clone()=>JsonSerializer.Deserialize<PosData>(JsonSerializer.Serialize(this))??throw new InvalidDataException("Copia dati non riuscita.");
     public bool CspEqualsCse {get;set;} // Assente nei vecchi archivi: false per default.
     public string[] Subs {get;set;} = new string[MaxSubs];
     public List<string[]> Workers {get;set;} = new();
@@ -17,12 +21,12 @@ internal sealed class PosData
     public List<string[]> DT {get;set;} = new();
     public List<string[]> CC {get;set;} = new();
     public List<string[]> SubDirectory {get;set;} = new();
-    public static readonly string[] Keys = "NOME_CANTIERE VIA_CANTIERE CITTA_CANTIERE DATA REVISIONE NOME_DT TEL_DT EMAIL_DT NOME_CC TEL_CC EMAIL_CC COMMITTENTE RUP_RL IND_RUP_RL TEL_RUP_RL EMAIL_RUP_RL CSP IVA_CSP IND_CSP EMAIL_CSP TEL_CSP CSE IVA_CSE IND_CSE EMAIL_CSE TEL_CSE EURO_LAV EURO_SIC I_LAV GG_LAV F_LAV MAX_LAV".Split(' ');
+    public static readonly string[] Keys = "NOME_CANTIERE VIA_CANTIERE CITTA_CANTIERE DATA REVISIONE NOME_DT TEL_DT EMAIL_DT NOME_CC TEL_CC EMAIL_CC COMMITTENTE RUP_RL IND_RUP_RL TEL_RUP_RL EMAIL_RUP_RL CSP IVA_CSP IND_CSP EMAIL_CSP TEL_CSP CSE IVA_CSE IND_CSE EMAIL_CSE TEL_CSE EURO_LAV EURO_SIC I_LAV GG_LAV F_LAV MAX_LAV REV_DESC".Split(' ');
     public static readonly string[] SubKeys = "SUB IND_SUB CITTA_SUB T_SUB E_SUB IVA_SUB DL_SUB RSPP_SUB MC_SUB RLS_SUB".Split(' ');
     public static bool Yes(string? s) => new[]{"1","-1","TRUE","VERO","SI","SÌ","X"}.Contains((s??"").Trim().ToUpperInvariant());
     public static int Number(string? s) => int.TryParse(s,out var i)?i:0;
     public static string Cell(string[] row,int i) => i<row.Length ? row[i]??"" : "";
-    public static PosData Empty() {var p=new PosData(); foreach(var k in Keys)p.Fields[k]=""; p.Fields["DATA"]=DateTime.Today.ToString("dd/MM/yyyy");p.Fields["REVISIONE"]="01";return p;}
+    public static PosData Empty() {var p=new PosData(); foreach(var k in Keys)p.Fields[k]=""; p.Fields["DATA"]=DateTime.Today.ToString("dd/MM/yyyy");p.Fields["REVISIONE"]="01";p.Fields["REV_DESC"]="Prima emissione";return p;}
     public string Get(string k)=> Fields.TryGetValue(k,out var v)?v??"":"";
     public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));File.Move(tmp,file,true);}
     public static PosData Load(string file)=>JsonSerializer.Deserialize<PosData>(File.ReadAllText(file))??throw new InvalidDataException("Archivio non valido.");

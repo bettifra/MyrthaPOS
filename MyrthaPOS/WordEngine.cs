@@ -11,6 +11,28 @@ internal static class WordEngine
     static void Replace(dynamic doc,string token,string value){int start=(int)doc.Content.Start;while(start<(int)doc.Content.End){dynamic range=doc.Range(start,doc.Content.End);object? hit=Find(range,token);if(hit==null)break;dynamic r=hit;r.Text=value;start=(int)r.End;}}
     static void ListText(dynamic doc,string token,IEnumerable<string> values){dynamic r=Required(doc,token);string text=string.Join("\r",values.Where(x=>!string.IsNullOrWhiteSpace(x)));r.Text=text;if(text.Length>0)r.ListFormat.ApplyBulletDefault();}
     static void FillRows(dynamic doc,string token,IEnumerable<string[]> data,int count){dynamic hit=Required(doc,token);dynamic table=hit.Tables[1];dynamic model=table.Rows[hit.Cells[1].RowIndex];foreach(var row in data){dynamic added=table.Rows.Add(model);for(int j=0;j<count;j++)added.Cells[j+1].Range.Text=PosData.Cell(row,j);}model.Delete();}
+    const string HistoryNum="[[STORICO_REV_NUM]]",HistoryDate="[[STORICO_REV_DATA]]",HistoryDesc="[[STORICO_REV_DESC]]";
+    static void FillHistory(dynamic doc,IReadOnlyList<PosRevision> history){
+        dynamic hit=Required(doc,HistoryNum);dynamic table=hit.Tables[1];int row=(int)hit.Cells[1].RowIndex;
+        if((int)hit.Cells[1].ColumnIndex!=1||(int)table.Columns.Count!=3||row!=2)throw new InvalidDataException("Tabella revisioni: inserisci i tre segnaposto nella prima riga dati, sotto le intestazioni.");
+        if(Find(table.Cell(row,2).Range,HistoryDate)==null||Find(table.Cell(row,3).Range,HistoryDesc)==null)throw new InvalidDataException("Mancano i segnaposto dello storico nelle colonne Data e Descrizione.");
+        // Non sovrascrivere righe contenenti testo inserito manualmente nel modello.
+        for(int i=row+1;i<=(int)table.Rows.Count;i++)for(int j=1;j<=3;j++)if(((string)table.Cell(i,j).Range.Text).Trim('\r','\a',' ','\n').Length>0)throw new InvalidDataException("La tabella storico deve contenere solo la riga modello e righe vuote.");
+        foreach(var revision in history.OrderBy(x=>x.Number)){
+            if(row>(int)table.Rows.Count)table.Rows.Add();
+            string[] values={"Rev."+revision.Display,revision.Date,revision.Description};
+            for(int j=1;j<=3;j++){dynamic cell=table.Cell(row,j).Range;cell.End=(int)cell.End-1;cell.Text=values[j-1];}
+            row++;
+        }
+    }
+    static int ReplaceStory(dynamic doc,string token,string value){
+        int count=0;
+        foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){int start=(int)current.Start;
+            while(start<(int)current.End){dynamic range=current.Duplicate;range.Start=start;object? hit=Find(range,token);if(hit==null)break;dynamic r=hit;r.Text=value;start=(int)r.End;count++;}
+            current=current.NextStoryRange;
+        }}
+        return count;
+    }
     static void FillSubs(dynamic doc,PosData p,List<string[]> selected){ListText(doc,"[[ELENCO_SUBAPPALTATORI]]",selected.Select(x=>PosData.Cell(x,0)));dynamic anchor=Required(doc,"[[SUB]]");dynamic table=anchor.Tables[1];Replace(doc,"[[TABELLE_SUBAPPALTATORI]]","");if(selected.Count==0){table.Delete();return;}
         var tables=new List<object>{(object)table};dynamic previous=table;
         for(int i=1;i<selected.Count;i++){
@@ -24,10 +46,14 @@ internal static class WordEngine
     public static List<string> Check(PosData p,Layout layout){var errors=new List<string>();if(!File.Exists(Path.Combine(layout.Templates,"POS_Modello.docx")))errors.Add("Manca Template/POS_Modello.docx");var jobs=p.Jobs.Where(x=>PosData.Yes(PosData.Cell(x,0))).ToList();if(jobs.Count==0)errors.Add("Seleziona almeno una scheda di lavorazione.");foreach(var j in jobs){try{if(!File.Exists(layout.SheetPath(PosData.Cell(j,1))))errors.Add("Scheda non trovata: "+PosData.Cell(j,1));}catch(Exception e){errors.Add(e.Message);}if(!int.TryParse(PosData.Cell(j,2),out _))errors.Add("Ordine non valido: "+PosData.Cell(j,1));}
         if(p.SubCount<0||p.SubCount>PosData.MaxSubs)errors.Add("Numero subappaltatori non valido.");var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);for(int i=0;i<Math.Clamp(p.SubCount,0,PosData.MaxSubs);i++){string name=p.Subs.ElementAtOrDefault(i)??"";if(string.IsNullOrWhiteSpace(name)){errors.Add("Seleziona il subappaltatore "+(i+1)+".");continue;}if(!used.Add(name))errors.Add("Subappaltatore duplicato: "+name);if(!p.SubDirectory.Any(x=>string.Equals(PosData.Cell(x,0),name,StringComparison.OrdinalIgnoreCase)))errors.Add("Subappaltatore assente dalla rubrica: "+name);}
         if(p.Workers.Any(w=>PosData.Yes(PosData.Cell(w,3))&&!PosData.Yes(PosData.Cell(w,2))))errors.Add("Un addetto emergenze non risulta presente.");return errors;}
-    public static string Generate(PosData p,Layout layout){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;dynamic? sheet=null;string? output=null;try{
+    public static string Generate(PosData p,Layout layout,string output,IReadOnlyList<PosRevision> history){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;dynamic? sheet=null;try{
         app=Activator.CreateInstance(type)!;app.Visible=false;app.DisplayAlerts=0;app.AutomationSecurity=3;
         doc=app.Documents.Open(FileName:Path.Combine(layout.Templates,"POS_Modello.docx"),ReadOnly:true,AddToRecentFiles:false,Visible:false);
-        p.Lookup();foreach(var k in PosData.Keys)Replace(doc,"[["+k+"]]",Format(k,p.Get(k)));
+        // Prima lo storico, poi i segnaposto della revisione corrente.
+        FillHistory(doc,history);
+        p.Lookup();if(ReplaceStory(doc,"[[REV_NUM]]",p.Get("REVISIONE"))==0)throw new InvalidDataException("Nel modello Word manca [[REV_NUM]] per la revisione corrente (copertina).");ReplaceStory(doc,"[[REV_DESC]]",p.Get("REV_DESC"));
+        ReplaceStory(doc,"[[DATA]]",p.Get("DATA"));
+        foreach(var k in PosData.Keys.Where(k=>k!="REV_DESC"&&k!="DATA"))Replace(doc,"[["+k+"]]",Format(k,p.Get(k)));
         var subs=p.Subs.Take(p.SubCount).Where(x=>!string.IsNullOrWhiteSpace(x)).Select(n=>p.SubDirectory.First(x=>string.Equals(PosData.Cell(x,0),n,StringComparison.OrdinalIgnoreCase))).ToList();FillSubs(doc,p,subs);
         FillRows(doc,"[[LAVORATORE_NOME]]",p.Workers.Where(x=>PosData.Yes(PosData.Cell(x,2))),2);
         ListText(doc,"[[ELENCO_ADDETTI_EMERGENZE]]",p.Workers.Where(x=>PosData.Yes(PosData.Cell(x,2))&&PosData.Yes(PosData.Cell(x,3))).Select(x=>PosData.Cell(x,0)));
@@ -51,7 +77,7 @@ internal static class WordEngine
         foreach(dynamic par in doc.Paragraphs){dynamic r=par.Range;string text=((string)r.Text).Trim('\r','\a',' ','\n');if(formats.Contains(text)){r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
         doc.Repaginate();doc.Fields.Update();foreach(dynamic toc in doc.TablesOfContents)toc.Update();doc.Repaginate();foreach(dynamic toc in doc.TablesOfContents)toc.Update();
         string body=(string)doc.Content.Text;var remaining=Regex.Matches(body,@"\[\[[A-Z_0-9]+\]\]").Select(x=>x.Value).Distinct().ToList();if(remaining.Count>0)throw new InvalidDataException("Segnaposto non compilati: "+string.Join(", ",remaining));
-        Directory.CreateDirectory(layout.Output);string baseName="POS_generato_"+DateTime.Now.ToString("yyyyMMdd_HHmmss");output=Path.Combine(layout.Output,baseName+".docx");for(int suffix=2;File.Exists(output);suffix++)output=Path.Combine(layout.Output,baseName+"_"+suffix+".docx");
+        if(File.Exists(output))throw new IOException("Il file Word esiste già.");
         doc.SaveAs2(FileName:output,FileFormat:12);doc.Close(SaveChanges:0);doc=null;return output;
     }finally{if(sheet!=null)try{sheet.Close(SaveChanges:0);}catch{}if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}}}
 }
