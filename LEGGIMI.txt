@@ -1,40 +1,11 @@
-MYRTHA POS - BETA 0.6 (prova interna, non commerciale)
+MYRTHAPOS - BETA 0.7 | ARCHIVIO POS
 
-COMPILAZIONE
-1. Usa la repository privata MyrthaPOS esistente, separata da PoolPOS.
-2. Estrai lo ZIP sorgente. Carica i contenuti alla radice: .github, MyrthaPOS, README.md, LEGGIMI.txt, .gitignore (se visibile).
-3. Commit sul branch main. Actions > Compila MyrthaPOS portable > nuova esecuzione (non Re-run di una vecchia).
-4. Apri la compilazione riuscita, Summary > Artifacts > MyrthaPOS-Beta-0.6-portable-win-x64.
-5. Estrai l'intero pacchetto sulla chiavetta. Esegui solo su un computer autorizzato.
+1. Conservare una copia completa del FIX 6 e dei dati locali.
+2. Estrarre il nuovo pacchetto portable in una nuova cartella. A programma chiuso copiare Template, Schede_lavorazione, Dati e POS_generati dalla precedente versione. Non sovrascrivere l'archivio esistente con cartelle vuote.
+3. Modificare esclusivamente il POS_Modello.docx locale: copertina REV.[[REV_NUM]]; prima riga dati della tabella revisioni Rev.[[STORICO_REV_NUM]], [[STORICO_REV_DATA]], [[STORICO_REV_DESC]]. Lasciare vuote le righe successive. [[DATA]] resta invariato. [[REV_DESC]] facoltativo altrove.
+4. Aprire MyrthaPOS, controllare i dati, impostare nome cantiere, data, numero e descrizione revisione. Genera POS Word crea la cartella numerata alla prima generazione riuscita e conserva Word e JSON di ogni revisione.
+5. Archivio POS > seleziona cantiere > Crea nuova revisione. Oppure seleziona una revisione storica e Carica dati. Il numero proposto e' il successivo all'ultimo archiviato. Compilare la descrizione e generare.
+6. Azzera dati cantiere avvia un nuovo cantiere senza modificare lo storico. Le voci generali restano disponibili. Non utilizzare il solo cambio nome per creare un nuovo cantiere.
+7. Word preesistenti senza JSON: disponibili dalla cartella POS_generati, non ricaricabili automaticamente.
 
-PREPARAZIONE LOCALE (NON SU GITHUB)
-- Microsoft Word desktop deve essere gia installato e funzionante. Excel non serve per importare o generare.
-- Copia POS_Modello.docx dentro Template.
-- Copia tutte le schede DOCX originali dentro Schede_lavorazione. Mantieni i nomi originali.
-- Avvia MyrthaPOS.exe e premi Importa Excel. Seleziona il tuo Generatore_POS.xlsm originale (o una copia autorizzata).
-- L'importazione legge tutti gli otto fogli senza eseguire le macro, senza modificare il file.
-- I dati vengono salvati in Dati/archivio.json, anche durante la compilazione; il backup del precedente archivio viene creato quando si importa un nuovo Excel.
-- Verifica le selezioni, soprattutto numero di subappaltatori (0-9), dati cantiere, lavoratori e sostanze.
-- In Lavorazioni, il nome esatto del DOCX e l'ordine determinano l'inserimento. Si possono aggiungere righe e scegliere il file con doppio clic nella colonna Nome file Word.
-- Il controllo del modello e delle schede selezionate avviene automaticamente quando premi Genera POS Word.
-- Genera POS Word crea un DOCX nella cartella POS_generati. Il modello non viene sovrascritto.
-
-Compatibilita: sono riconosciute anche le cartelle 01_Template, 02_Schede_lavorazione, 03_POS_generati, quando non esistono le corrispondenti cartelle senza numero. Preferire le cartelle senza numero gia incluse nel pacchetto. Non rinominare i file DOCX senza aggiornare Lavorazioni.
-
-COLLAUDO
-Questa beta non e stata compilata o eseguita in Windows dall'autore del pacchetto. GitHub verifica la compilazione, ma non collauda Word COM. Confrontare con il risultato della macro originale su uno stesso cantiere (dati identici), iniziando con una sola scheda. Verificare tabelle subappaltatori, lavoratori, prodotti chimici, elenchi, titoli, immagini, sommario e paginazione. Provare 0/1/2/4/9 subappaltatori e piu schede in ordine. Il contenuto e la conformita del POS restano da verificare dall'impresa.
-
-Il modello originale contiene elementi fissi (ad esempio revisione 01, dati e descrizioni di cantiere, firme). Questa beta replica la logica della macro, non li modifica automaticamente. Conserva inoltre il prefisso 21.x delle schede come nel VBA; da verificare rispetto alla numerazione definitiva. Non distribuire dati personali, modelli o codice proprietario senza autorizzazione. Usare un supporto protetto e fare backup.
-
-AGGIORNAMENTO DA VERSIONI PRECEDENTI
-Estrai la Beta 0.6 in una nuova cartella. A programma chiuso, copia Template, Schede_lavorazione e Dati dalla versione precedente alla nuova cartella, previo backup. Il formato archivio.json e compatibile: i quattro subappaltatori esistenti sono conservati. Mantieni i POS gia generati nella cartella originale o copiali separatamente.
-
-BETA 0.4: le tre rubriche si aprono con Rubrica nella barra superiore. Verificare che i campi e le intestazioni non risultino tagliati anche ridimensionando la finestra; provare 0 e 9 subappaltatori. Le impostazioni del motore Word e il formato archivio.json restano invariati.
-
-BETA 0.5 - LOGO E VELOCITA (mantenuti in 0.6)
-- Premi Logo nella barra superiore, Carica logo, scegli PNG/JPG/JPEG e Salva logo. Annulla non modifica il logo esistente. Rimuovi e Salva logo lo eliminano.
-- Dimensioni consigliate: 320 x 110 px oppure 640 x 220 px. L immagine viene adattata senza deformazioni e senza ritaglio. Trasparenza PNG mantenuta. Il logo e salvato localmente in Dati/logo.png; non caricarlo su GitHub.
-- Il logo appare a destra dell intestazione dinamica, allineato al bordo esterno del riquadro Cantiere. Si riduce se la finestra e stretta; il motore Word resta invariato.
-- Prova a cambiare ripetutamente scheda, modificare una rubrica, tornare a Cantiere e verificare i menu; controlla la persistenza dopo chiusura e riapertura. Il salvataggio automatico resta attivo dopo una pausa di modifica; prima di generare Word o chiudere vengono salvati i dati non ancora salvati.
-
-Novità Beta 0.6 (base 0.5 FIX 2): intestazione dinamica del cantiere, cinque schede informative con conteggi effettivi, sezioni richiudibili (inizialmente aperte), campi brevi affiancati, effetto hover. Logo locale e allineamento conservati. Modello dati e WordEngine invariati. Il ridimensionamento delle griglie mantiene la modalità stabile del FIX 1. Verificare in Windows compilazione, layout e contatori; non collaudato in questo ambiente.
+Microsoft Word desktop richiesto. Non caricare documenti, dati, rubriche o schede aziendali su GitHub. Conservare backup completi; non modificare a mano gli indici JSON. Verificare in Windows compilazione, interfaccia e contenuto Word. Nessun collaudo COM e' stato eseguito in questo ambiente.

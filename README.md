@@ -1,20 +1,26 @@
-# Myrtha POS — Beta 0.6
+# MyrthaPOS — Beta 0.7 | Archivio POS
 
-Progetto separato da PoolPOS: porting del generatore Excel interno su applicazione Windows portable C#/.NET 10, Windows Forms. Riproduce gli otto fogli originali e usa Microsoft Word desktop attraverso COM, come il VBA originale. Non richiede Excel durante l'utilizzo.
+Applicazione Windows portable C#/.NET 10 per la generazione del POS con Microsoft Word desktop. Base: Beta 0.6 FIX 6 (layout adattabile, calendario, validazione, griglie, logo, riepiloghi).
 
-- `Model.cs`: archivio locale, importazione Open XML degli otto fogli Excel, percorsi relativi.
-- `Program.cs`: interfaccia a schede, selezioni, rubriche, salvataggio e controlli.
-- `WordEngine.cs`: sostituzione segnaposto, righe e tabelle dinamiche, elenchi, inserimento schede, formattazione e sommario.
-- `.github/workflows/build.yml`: compilazione Windows x64 self-contained e pacchetto portable.
+## Aggiornamento
 
-I sorgenti non contengono il workbook, i modelli o le schede aziendali. Copiarli esclusivamente nel pacchetto locale autorizzato. Vedi `LEGGIMI.txt`.
+Sostituire `MyrthaPOS/Program.cs`, `Model.cs`, `WordEngine.cs`, `MyrthaPOS.csproj`; aggiungere `MyrthaPOS/PosArchive.cs`; aggiornare `README.md`, `LEGGIMI.txt` e `.github/workflows/build.yml`. Nuova compilazione Actions sul branch main. Scaricare `MyrthaPOS-Beta-0.7-portable-win-x64`. Non caricare mai modelli o dati aziendali su GitHub.
 
-Stato: codice non compilato in questo ambiente; motore COM da verificare in Word desktop. Non usare il risultato come POS definitivo senza verifica.
+## Archivio locale
 
-Novita 0.3: riquadri e pulsanti arrotondati, navigazione con larghezza misurata e ritorno a capo, footer fisso, cinque sezioni anagrafica, griglie senza intestazione di riga, maiuscole per sostanza e produttore, selezione dinamica da 0 a 9 subappaltatori. WordEngine: verifica del numero e delle selezioni, composizione gia dinamica. L'importazione dal vecchio Excel mantiene i quattro slot originali. Menu contestuale per eliminare righe.
+- La prima generazione riuscita assegna al cantiere un identificativo permanente e una cartella numerata dentro POS_generati. Il nome della cartella resta invariato nelle revisioni successive, anche se cambia il nome del cantiere.
+- Ogni revisione conserva Word, dati JSON (fotografia dei dati utilizzati e storico revisioni) e indice `cantiere.json`. La prima revisione proposta è 01, data odierna, descrizione Prima emissione. Sono ammessi numeri da 0 a 999999, normalizzati a minimo due cifre.
+- Archivio POS: ricerca, elenco cantieri, Word dell'ultima o di una qualsiasi revisione, caricamento dei dati, apertura cartelle. Caricare una revisione propone il numero successivo alla più alta già registrata e la data odierna, con descrizione obbligatoria da compilare.
+- Le revisioni si aggiungono soltanto dopo generazione riuscita; numeri duplicati o inferiori sono bloccati. Una cartella temporanea evita di esporre un POS incompleto. Non rimuovere o rinominare i file JSON a mano. In caso di interruzione fisica della USB durante la scrittura possono restare file non registrati: non eliminarli senza backup e verifica.
+- `Dati/archivio.json` è la bozza corrente; `Dati/rubriche_generali.json` mantiene separati i cataloghi. Nel recupero si conservano i dati selezionati della revisione storica e si aggiungono le voci correnti non selezionate. Per le voci omonime già utilizzate prevale il valore storico. Le modifiche esplicite alle rubriche si propagano al catalogo. Il nuovo cantiere riparte dalle rubriche generali mantenendo le selezioni compatibili.
+- I vecchi Word senza file dati restano accessibili dalla cartella POS_generati, ma non sono ricostruibili automaticamente. La Beta 0.7 non conserva ancora versioni dei DOCX delle schede, del modello o del logo: usare i documenti locali correnti e verificare ogni revisione. Modifiche manuali ai Word non vengono importate.
 
-Novita 0.4: navigazione operativa separata dalle rubriche, pulsanti piu alti, riquadri anagrafici con controlli nativi centrati verticalmente, cinque sezioni con CSP/CSE insieme, griglie con carattere 12 pt e altezza minima adattabile, footer fisso. Conservata la correzione WFO1000 della 0.3. Model.cs e WordEngine.cs invariati.
+## Modello Word richiesto (solo locale)
 
-Novita 0.5: cambio scheda senza scrittura su USB e senza aggiornamento integrale delle rubriche; aggiornamento mirato solo dopo modifiche; autosalvataggio differito dopo una pausa, ridimensionamento stabile delle righe (FIX 1). Pulsante Logo: PNG/JPG/JPEG, anteprima, sostituzione/rimozione e salvataggio locale Dati/logo.png; area massima 320 x 110 px, proporzioni preservate, nessuna modifica al Word.
+In copertina sostituire `REV.01` con `REV.[[REV_NUM]]`. La data esistente resta `[[DATA]]`. `[[REV_DESC]]` può essere usato altrove per la descrizione corrente, se desiderato.
 
-Novità Beta 0.6 (base 0.5 FIX 2): intestazione dinamica del cantiere, cinque schede informative con conteggi effettivi, sezioni richiudibili (inizialmente aperte), campi brevi affiancati, effetto hover. Logo locale e allineamento conservati. Modello dati e WordEngine invariati. Il ridimensionamento delle griglie mantiene la modalità stabile del FIX 1. Verificare in Windows compilazione, layout e contatori; non collaudato in questo ambiente.
+Nella tabella Revisioni del documento, lasciare intestazioni e otto righe dati (o altro numero di righe vuote). Nella prima riga dati: `Rev.[[STORICO_REV_NUM]]` | `[[STORICO_REV_DATA]]` | `[[STORICO_REV_DESC]]`. Tutte le successive righe devono essere vuote. Il motore ricostruisce lo storico in ordine crescente, conserva le righe libere e aggiunge righe quando occorre. Senza i segnaposto richiesti, la generazione si interrompe con un messaggio.
+
+## Collaudo
+
+Sorgenti non compilati in questo ambiente; la compilazione Windows e il comportamento COM Word devono essere verificati. Provare su copia della chiavetta con dati di test, generando revisioni 01, 02 e 03 e una sequenza oltre 08. Verificare che i Word precedenti e i rispettivi JSON restino invariati, che la tabella riporti le date e descrizioni corrette, che la copertina indichi la revisione corrente e che l'archivio recuperi le selezioni. Provare duplicato, interruzione per modello non conforme, cambio cantiere, ripristino bozza e aggiunta di un lavoratore tra le revisioni. Verificare il contenuto del POS prima dell'uso.
