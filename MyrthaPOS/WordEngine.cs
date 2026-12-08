@@ -60,7 +60,7 @@ internal static class WordEngine
     public static List<string> Check(PosData p,Layout layout){var errors=CheckTemplate(Path.Combine(layout.Templates,"POS_Modello.docx"));var jobs=p.Jobs.Where(x=>PosData.Yes(PosData.Cell(x,0))).ToList();if(jobs.Count==0)errors.Add("Seleziona almeno una scheda di lavorazione.");foreach(var j in jobs){try{if(!File.Exists(layout.SheetPath(PosData.Cell(j,1))))errors.Add("Scheda non trovata: "+PosData.Cell(j,1));}catch(Exception e){errors.Add(e.Message);}if(!int.TryParse(PosData.Cell(j,2),out _))errors.Add("Ordine non valido: "+PosData.Cell(j,1));}
         if(p.SubCount<0||p.SubCount>PosData.MaxSubs)errors.Add("Numero subappaltatori non valido.");var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);for(int i=0;i<Math.Clamp(p.SubCount,0,PosData.MaxSubs);i++){string name=p.Subs.ElementAtOrDefault(i)??"";if(string.IsNullOrWhiteSpace(name)){errors.Add("Seleziona il subappaltatore "+(i+1)+".");continue;}if(!used.Add(name))errors.Add("Subappaltatore duplicato: "+name);if(!p.SubDirectory.Any(x=>string.Equals(PosData.Cell(x,0),name,StringComparison.OrdinalIgnoreCase)))errors.Add("Subappaltatore assente dalla rubrica: "+name);}
         return errors;}
-    public static string Generate(PosData p,Layout layout,string output,IReadOnlyList<PosRevision> history){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;dynamic? sheet=null;string phase="Avvio di Microsoft Word";try{
+    public static string Generate(PosData p,Layout layout,string output,IReadOnlyList<PosRevision> history){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;dynamic? sheet=null;string? sizingDraft=null;string phase="Avvio di Microsoft Word";try{
         app=Activator.CreateInstance(type)!;app.Visible=false;app.ScreenUpdating=false;app.DisplayAlerts=0;app.AutomationSecurity=3;
         phase="Apertura modello POS";doc=app.Documents.Open(FileName:Path.Combine(layout.Templates,"POS_Modello.docx"),ReadOnly:true,AddToRecentFiles:false,Visible:false);
         // Prima lo storico, poi i segnaposto della revisione corrente.
@@ -94,14 +94,15 @@ internal static class WordEngine
         phase="Chiusura elenco schede";dynamic marker=Required(doc,Marker);marker.Text="";
         var formats=new HashSet<string>(new[]{"descrizione attività:","sottofasi:","valutazione del rischio relativo alle attrezzature/sotanze impiegate:","valutazione del rischio relativo alle attrezzature/sostanze impiegate:","valutazione del rischio relativo alle sottofasi:"},StringComparer.OrdinalIgnoreCase);
         phase="Formattazione schede lavorazione";foreach(string phrase in formats){int start=0;while(start<(int)doc.Content.End){object? match=Find(doc.Range(start,doc.Content.End),phrase);if(match==null)break;dynamic hit=match;dynamic r=hit.Paragraphs[1].Range;start=Math.Max((int)hit.End,(int)r.End);string text=((string)r.Text).Trim('\r','\a',' ','\n');if(!formats.Contains(text))continue;r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
-        phase="Impaginazione descrizioni";DescriptionWord.Render(doc,p,layout);
+        phase="Impaginazione descrizioni";var repairs=DescriptionWord.Render((object)doc,p,layout);
+        if(repairs.Count>0){phase="Normalizzazione dimensioni immagini DOCX";sizingDraft=Path.Combine(Path.GetDirectoryName(layout.State)!,"myrtha-size-"+Guid.NewGuid().ToString("N")+".docx");doc=DescriptionWord.ReopenWithImageSizes((object)app,(object)doc,sizingDraft,repairs);}
         phase="Impaginazione documento";doc.Repaginate();phase="Aggiornamento campi";doc.Fields.Update();
         phase="Aggiornamento indice";for(int i=1;i<=(int)doc.TablesOfContents.Count;i++)doc.TablesOfContents[i].Update();
         phase="Aggiornamento numeri pagina";doc.Repaginate();for(int i=1;i<=(int)doc.TablesOfContents.Count;i++)doc.TablesOfContents[i].UpdatePageNumbers();
         phase="Verifica segnaposto residui";var remaining=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){foreach(Match hit in Regex.Matches((string)current.Text,@"\[\[[A-Z_0-9]+\]\]",RegexOptions.IgnoreCase))remaining.Add(hit.Value);current=current.NextStoryRange;}}if(remaining.Count>0)throw new InvalidDataException("Segnaposto non compilati: "+string.Join(", ",remaining));
         if(File.Exists(output))throw new IOException("Il file Word esiste già.");
-        phase="Salvataggio documento DOCX";doc.SaveAs2(FileName:output,FileFormat:12);phase="Chiusura documento";doc.Close(SaveChanges:0);doc=null;return output;
-    }catch(Exception ex){throw WordDiagnostics.At(phase,ex);}finally{if(sheet!=null)try{sheet.Close(SaveChanges:0);}catch{}if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}}}
+        phase="Salvataggio documento DOCX";doc.SaveAs2(FileName:output,FileFormat:12);phase="Chiusura documento";doc.Close(SaveChanges:0);doc=null;phase="Verifica dimensioni immagini DOCX";DescriptionWord.RepairImageFile(output,repairs,true);return output;
+    }catch(Exception ex){throw WordDiagnostics.At(phase,ex);}finally{if(sheet!=null)try{sheet.Close(SaveChanges:0);}catch{}if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}if(sizingDraft!=null)try{File.Delete(sizingDraft);}catch(IOException){}catch(UnauthorizedAccessException){}}}
 }
 
 // Registro locale solo su errore, senza telemetria né scritture durante la generazione.
@@ -112,7 +113,7 @@ internal static class WordDiagnostics
         Exception root=ex.GetBaseException();string code=$"0x{unchecked((uint)root.HResult):X8}";
         string name=Path.Combine(Path.GetDirectoryName(layout.State)!,"diagnostica_word.txt");
         string message=operation+" non riuscita.\n\n"+ex.Message+"\n\nHRESULT: "+code;
-        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.5 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.6 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
         catch(Exception){return message+"\n\nImpossibile scrivere il registro di diagnostica sulla cartella Dati.";}
     }
 }
