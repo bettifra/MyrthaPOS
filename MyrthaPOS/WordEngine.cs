@@ -95,13 +95,13 @@ internal static class WordEngine
         var formats=new HashSet<string>(new[]{"descrizione attività:","sottofasi:","valutazione del rischio relativo alle attrezzature/sotanze impiegate:","valutazione del rischio relativo alle attrezzature/sostanze impiegate:","valutazione del rischio relativo alle sottofasi:"},StringComparer.OrdinalIgnoreCase);
         phase="Formattazione schede lavorazione";foreach(string phrase in formats){int start=0;while(start<(int)doc.Content.End){object? match=Find(doc.Range(start,doc.Content.End),phrase);if(match==null)break;dynamic hit=match;dynamic r=hit.Paragraphs[1].Range;start=Math.Max((int)hit.End,(int)r.End);string text=((string)r.Text).Trim('\r','\a',' ','\n');if(!formats.Contains(text))continue;r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
         phase="Impaginazione descrizioni";var repairs=DescriptionWord.Render((object)doc,p,layout);
-        if(repairs.Count>0){phase="Normalizzazione dimensioni immagini DOCX";sizingDraft=Path.Combine(Path.GetDirectoryName(layout.State)!,"myrtha-size-"+Guid.NewGuid().ToString("N")+".docx");doc=DescriptionWord.ReopenWithImageSizes((object)app,(object)doc,sizingDraft,repairs);}
+        if(repairs.Count>0){phase="Inserimento diretto immagini DOCX";sizingDraft=Path.Combine(Path.GetDirectoryName(layout.State)!,"myrtha-size-"+Guid.NewGuid().ToString("N")+".docx");doc=DescriptionWord.ReopenWithImages((object)app,(object)doc,sizingDraft,repairs);}
         phase="Impaginazione documento";doc.Repaginate();phase="Aggiornamento campi";doc.Fields.Update();
         phase="Aggiornamento indice";for(int i=1;i<=(int)doc.TablesOfContents.Count;i++)doc.TablesOfContents[i].Update();
         phase="Aggiornamento numeri pagina";doc.Repaginate();for(int i=1;i<=(int)doc.TablesOfContents.Count;i++)doc.TablesOfContents[i].UpdatePageNumbers();
         phase="Verifica segnaposto residui";var remaining=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){foreach(Match hit in Regex.Matches((string)current.Text,@"\[\[[A-Z_0-9]+\]\]",RegexOptions.IgnoreCase))remaining.Add(hit.Value);current=current.NextStoryRange;}}if(remaining.Count>0)throw new InvalidDataException("Segnaposto non compilati: "+string.Join(", ",remaining));
         if(File.Exists(output))throw new IOException("Il file Word esiste già.");
-        phase="Salvataggio documento DOCX";doc.SaveAs2(FileName:output,FileFormat:12);phase="Chiusura documento";doc.Close(SaveChanges:0);doc=null;phase="Verifica dimensioni immagini DOCX";DescriptionWord.RepairImageFile(output,repairs,true);return output;
+        phase="Salvataggio documento DOCX";doc.SaveAs2(FileName:output,FileFormat:12);phase="Chiusura documento";doc.Close(SaveChanges:0);doc=null;phase="Verifica immagini incorporate DOCX";DescriptionImagePackage.Verify(output,repairs);return output;
     }catch(Exception ex){throw WordDiagnostics.At(phase,ex);}finally{if(sheet!=null)try{sheet.Close(SaveChanges:0);}catch{}if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}if(sizingDraft!=null)try{File.Delete(sizingDraft);}catch(IOException){}catch(UnauthorizedAccessException){}}}
 }
 
@@ -113,7 +113,7 @@ internal static class WordDiagnostics
         Exception root=ex.GetBaseException();string code=$"0x{unchecked((uint)root.HResult):X8}";
         string name=Path.Combine(Path.GetDirectoryName(layout.State)!,"diagnostica_word.txt");
         string message=operation+" non riuscita.\n\n"+ex.Message+"\n\nHRESULT: "+code;
-        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.6 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.7 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
         catch(Exception){return message+"\n\nImpossibile scrivere il registro di diagnostica sulla cartella Dati.";}
     }
 }
