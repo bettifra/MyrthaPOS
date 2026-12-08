@@ -37,6 +37,7 @@ internal static class PosValidation
             if(!p.SubDirectory.Any(x=>PosData.Cell(x,0).Equals(name,StringComparison.OrdinalIgnoreCase)))errors.Add(new("Dati_Sub","","Subappaltatore assente dalla rubrica: "+name));
         }
         if(!p.Jobs.Any(j=>PosData.Yes(PosData.Cell(j,0))&&!string.IsNullOrWhiteSpace(PosData.Cell(j,1))))errors.Add(new("Schede","","Seleziona almeno una scheda di lavorazione."));
+        errors.AddRange(DescriptionRules.Check(p));
         return errors;
     }
 }

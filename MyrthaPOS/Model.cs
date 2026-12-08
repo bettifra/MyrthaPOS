@@ -6,13 +6,15 @@ using System.Xml.Linq;
 namespace MyrthaPOS;
 internal sealed class PosData
 {
+    public PosDescription Description {get;set;}=new();
     public Dictionary<string,string> Fields {get;set;} = new(StringComparer.OrdinalIgnoreCase);
     public const int MaxSubs=9;
     public int SubCount {get;set;}
     public string ProjectId {get;set;}="";
     public int? BaseRevision {get;set;}
     public List<PosRevision> RevisionHistory {get;set;}=new();
-    public PosData Clone()=>JsonSerializer.Deserialize<PosData>(JsonSerializer.Serialize(this))??throw new InvalidDataException("Copia dati non riuscita.");
+    public PosData Clone()=>JsonSerializer.Deserialize<PosData>(JsonSerializer.SerializeToUtf8Bytes(this))??throw new InvalidDataException("Copia dati non riuscita.");
+    public PosData CatalogBaseline()=>new(){Chemicals=Chemicals.Select(r=>(string[])r.Clone()).ToList(),Jobs=Jobs.Select(r=>(string[])r.Clone()).ToList(),SubDirectory=SubDirectory.Select(r=>(string[])r.Clone()).ToList()};
     public bool CspEqualsCse {get;set;} // Assente nei vecchi archivi: false per default.
     public string[] Subs {get;set;} = new string[MaxSubs];
     public List<string[]> Workers {get;set;} = new();
@@ -32,8 +34,8 @@ internal sealed class PosData
     public static string Cell(string[] row,int i) => i<row.Length ? row[i]??"" : "";
     public static PosData Empty() {var p=new PosData(); foreach(var k in Keys)p.Fields[k]=""; p.Fields["DATA"]=DateTime.Today.ToString("dd/MM/yyyy");p.Fields["REVISIONE"]="01";p.Fields["REV_DESC"]="Prima emissione";return p;}
     public string Get(string k)=> Fields.TryGetValue(k,out var v)?v??"":"";
-    public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));File.Move(tmp,file,true);}
-    public static PosData Load(string file)=>JsonSerializer.Deserialize<PosData>(File.ReadAllText(file))??throw new InvalidDataException("Archivio non valido.");
+    public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";using(var stream=new FileStream(tmp,FileMode.Create,FileAccess.Write,FileShare.None))JsonSerializer.Serialize(stream,this,new JsonSerializerOptions{WriteIndented=true});File.Move(tmp,file,true);}
+    public static PosData Load(string file){using var stream=File.OpenRead(file);return JsonSerializer.Deserialize<PosData>(stream)??throw new InvalidDataException("Archivio non valido.");}
     public void Lookup(){
         if(!PersonnelMigrated){foreach(var (key,rows) in new[]{("DT",DT),("CC",CC)}){var r=rows.FirstOrDefault(x=>string.Equals(Cell(x,0),Get("NOME_"+key),StringComparison.OrdinalIgnoreCase));if(r!=null){Fields["TEL_"+key]=Cell(r,1);Fields["EMAIL_"+key]=Cell(r,2);}}return;}
         foreach(var key in new[]{"DT","CC"}){

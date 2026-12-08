@@ -35,7 +35,7 @@ internal static class WordEngine
         }}
         return count;
     }
-    static void FillSubs(dynamic doc,PosData p,List<string[]> selected){ListText(doc,"[[ELENCO_SUBAPPALTATORI]]",selected.Select(x=>PosData.Cell(x,0)));dynamic anchor=Required(doc,"[[SUB]]");dynamic table=anchor.Tables[1];Replace(doc,"[[TABELLE_SUBAPPALTATORI]]","");if(selected.Count==0){table.Delete();return;}
+    static void FillSubs(dynamic doc,PosData p,List<string[]> selected){ListText(doc,"[[ELENCO_SUBAPPALTATORI]]",selected.Select(x=>PosData.Cell(x,0)));dynamic anchor=Required(doc,"[[SUB]]");dynamic table=anchor.Tables[1];Replace(doc,"[[TABELLE_SUBAPPALTATORI]]",selected.Count==0?"Non applicabile.":"");if(selected.Count==0){table.Delete();return;}
         var tables=new List<object>{(object)table};dynamic previous=table;
         for(int i=1;i<selected.Count;i++){
             dynamic rg=previous.Range.Duplicate;rg.Collapse(0);rg.InsertAfter("\r\r");rg.Collapse(0);int pos=(int)rg.Start;rg.FormattedText=table.Range.FormattedText;
@@ -45,7 +45,7 @@ internal static class WordEngine
         for(int i=0;i<tables.Count;i++){dynamic t=tables[i];for(int j=0;j<PosData.SubKeys.Length;j++){object? hit=Find(t.Range,"[["+PosData.SubKeys[j]+"]]");if(hit==null)throw new InvalidDataException("Campo subappaltatore mancante: "+PosData.SubKeys[j]);((dynamic)hit).Text=PosData.Cell(selected[i],j);}}
     }
     static string Format(string key,string value){if((key=="EURO_LAV"||key=="EURO_SIC")&&(decimal.TryParse(value,NumberStyles.Number,CultureInfo.GetCultureInfo("it-IT"),out var n)||decimal.TryParse(value,NumberStyles.Number,CultureInfo.InvariantCulture,out n)))return "€ "+n.ToString("N0",CultureInfo.GetCultureInfo("it-IT"));return value;}
-    static readonly string[] RequiredTemplateKeys=("CHIMICO_PRODUTTORE CHIMICO_SOSTANZA CHIMICO_UTILIZZO CITTA_CANTIERE CITTA_SUB COMMITTENTE CSE CSP DATA DL_SUB ELENCO_ADDETTI_EMERGENZE ELENCO_LAVORAZIONI ELENCO_SUBAPPALTATORI EMAIL_CC EMAIL_CSE EMAIL_CSP EMAIL_DT EMAIL_RUP_RL EURO_LAV EURO_SIC E_SUB F_LAV GG_LAV IND_CSE IND_CSP IND_RUP_RL IND_SUB IVA_CSE IVA_CSP IVA_SUB I_LAV LAVORATORE_MANSIONE LAVORATORE_NOME MAX_LAV MC_SUB NOME_CANTIERE NOME_CC NOME_DT RLS_SUB RSPP_SUB RUP_RL SCHEDE_LAVORAZIONE SUB TABELLE_SUBAPPALTATORI TEL_CC TEL_CSE TEL_CSP TEL_DT TEL_RUP_RL T_SUB VIA_CANTIERE REV_NUM STORICO_REV_NUM STORICO_REV_DATA STORICO_REV_DESC").Split(' ');
+    static readonly string[] RequiredTemplateKeys=("CHIMICO_PRODUTTORE CHIMICO_SOSTANZA CHIMICO_UTILIZZO CITTA_CANTIERE CITTA_SUB COMMITTENTE CSE CSP DATA DL_SUB ELENCO_ADDETTI_EMERGENZE ELENCO_LAVORAZIONI ELENCO_SUBAPPALTATORI EMAIL_CC EMAIL_CSE EMAIL_CSP EMAIL_DT EMAIL_RUP_RL EURO_LAV EURO_SIC E_SUB F_LAV GG_LAV IND_CSE IND_CSP IND_RUP_RL IND_SUB IVA_CSE IVA_CSP IVA_SUB I_LAV LAVORATORE_MANSIONE LAVORATORE_NOME MAX_LAV MC_SUB NOME_CANTIERE NOME_CC NOME_DT RLS_SUB RSPP_SUB RUP_RL SCHEDE_LAVORAZIONE SUB TABELLE_SUBAPPALTATORI TEL_CC TEL_CSE TEL_CSP TEL_DT TEL_RUP_RL T_SUB VIA_CANTIERE REV_NUM STORICO_REV_NUM STORICO_REV_DATA STORICO_REV_DESC DESCRIZIONE_LAVORI DESCRIZIONE_APPALTO DESCRIZIONE_SUBAPPALTO").Split(' ');
     internal static List<string> CheckTemplate(string file){
         var errors=new List<string>();if(!File.Exists(file)){errors.Add("Manca Template/POS_Modello.docx");return errors;}
         try{using var zip=ZipFile.OpenRead(file);XNamespace ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -53,6 +53,7 @@ internal static class WordEngine
             foreach(var entry in zip.Entries.Where(x=>Regex.IsMatch(x.FullName,@"^word/(document|header\d+|footer\d+)\.xml$"))){using var stream=entry.Open();var xml=XDocument.Load(stream);foreach(var para in xml.Descendants(ns+"p")){string text=string.Concat(para.Descendants(ns+"t").Select(x=>x.Value));foreach(Match hit in Regex.Matches(text,@"\[\[([A-Z_0-9]+)\]\]",RegexOptions.IgnoreCase))keys.Add(hit.Groups[1].Value);}}
             var required=RequiredTemplateKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);var allowed=required.Concat(PosData.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var missing=required.Where(x=>!keys.Contains(x)).OrderBy(x=>x).ToArray();if(missing.Length>0)errors.Add("Modello Word: mancano i segnaposto "+string.Join(", ",missing.Select(x=>"[["+x+"]]")));
+            errors.AddRange(DescriptionWord.CheckAnchors(file));
             var unknown=keys.Where(x=>!allowed.Contains(x)).OrderBy(x=>x).ToArray();if(unknown.Length>0)errors.Add("Modello Word: segnaposto non riconosciuti "+string.Join(", ",unknown.Select(x=>"[["+x+"]]")));
         }catch(Exception ex){errors.Add("Impossibile verificare il modello Word: "+ex.Message);}return errors;
     }
@@ -88,6 +89,7 @@ internal static class WordEngine
         dynamic marker=Required(doc,Marker);marker.Text="";
         var formats=new HashSet<string>(new[]{"descrizione attività:","sottofasi:","valutazione del rischio relativo alle attrezzature/sotanze impiegate:","valutazione del rischio relativo alle attrezzature/sostanze impiegate:","valutazione del rischio relativo alle sottofasi:"},StringComparer.OrdinalIgnoreCase);
         foreach(dynamic par in doc.Paragraphs){dynamic r=par.Range;string text=((string)r.Text).Trim('\r','\a',' ','\n');if(formats.Contains(text)){r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
+        DescriptionWord.Render(doc,p,layout);
         doc.Repaginate();doc.Fields.Update();foreach(dynamic toc in doc.TablesOfContents)toc.Update();doc.Repaginate();foreach(dynamic toc in doc.TablesOfContents)toc.Update();
         var remaining=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){foreach(Match hit in Regex.Matches((string)current.Text,@"\[\[[A-Z_0-9]+\]\]",RegexOptions.IgnoreCase))remaining.Add(hit.Value);current=current.NextStoryRange;}}if(remaining.Count>0)throw new InvalidDataException("Segnaposto non compilati: "+string.Join(", ",remaining));
         if(File.Exists(output))throw new IOException("Il file Word esiste già.");

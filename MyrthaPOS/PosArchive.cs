@@ -56,7 +56,7 @@ internal static class PosArchive
         if(data.ProjectId!=entry.Project.Id||!TryRevision(data.Get("REVISIONE"),out int n)||n!=revision.Number)throw new InvalidDataException("File dati non coerente con la revisione selezionata.");return data;
     }
     public static string Generate(PosData data,Layout layout){
-        var validation=PosValidation.Check(data);if(validation.Count>0)throw new InvalidDataException(string.Join("\n",validation.Select(x=>x.Message)));
+        var validation=PosValidation.Check(data);validation.AddRange(DescriptionRules.CheckMedia(data));if(validation.Count>0)throw new InvalidDataException(string.Join("\n",validation.Select(x=>x.Message)));
         Directory.CreateDirectory(layout.Output);
         using var guard=new FileStream(Path.Combine(layout.Output,".myrtha-archive.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         var existing=Scan(layout);var entry=existing.SingleOrDefault(x=>x.Project.Id==data.ProjectId);
@@ -70,7 +70,7 @@ internal static class PosArchive
         if(project.Revisions.Count>0&&DateTime.TryParseExact(project.Revisions.Last().Date,"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var previousDate)&&issueDate<previousDate)throw new InvalidDataException("La data della revisione non può precedere quella dell’ultima revisione archiviata.");
         string folder=entry?.Folder??Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);
         while(entry==null&&Directory.Exists(folder)){project.Index++;folder=Path.Combine(layout.Output,project.Index.ToString("D2")+"_"+safe);}
-        var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision,Version="0.8 FIX 2"};
+        var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision,Version="0.9"};
         r.WordFile="POS_"+safe+"_rev."+r.Display+".docx";r.DataFile="Dati_"+safe+"_rev."+r.Display+".json";
         project.Name=name;project.Address=Address(data);project.Revisions.Add(r);
         var snapshot=data.Clone();snapshot.ProjectId=project.Id;snapshot.Fields["REVISIONE"]=r.Display;snapshot.Fields["DATA"]=r.Date;snapshot.RevisionHistory=project.Revisions.ToList();snapshot.Lookup();
