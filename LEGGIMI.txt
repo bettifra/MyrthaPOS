@@ -11,3 +11,14 @@ MYRTHAPOS - BETA 0.8 | PROFESSIONAL UI
 Microsoft Word desktop richiesto. Non caricare documenti, dati, rubriche o schede aziendali su GitHub. Conservare backup completi; non modificare a mano gli indici JSON. Verificare in Windows compilazione, interfaccia e contenuto Word. Nessun collaudo COM e' stato eseguito in questo ambiente.
 
 Beta 0.8: la rubrica Personale aziendale sostituisce le rubriche DT e CC. Non occorre reimportare Excel. Le copie .beta07.bak vengono create prima della migrazione. Verificare eventuali segnalazioni e controllare presenze, mansioni e recapiti prima della generazione. I segnaposto Word restano quelli della Beta 0.7.
+
+BETA 0.9 - DOCUMENT EDITOR
+Prima di generare, modificare una copia locale di Template/POS_Modello.docx.
+Capitolo 5: sostituire tutti i contenuti di esempio con [[DESCRIZIONE_LAVORI]].
+Capitolo 5.1: sostituire tutti i contenuti di esempio con [[DESCRIZIONE_APPALTO]].
+Capitolo 5.2: sostituire il testo di esempio con [[DESCRIZIONE_SUBAPPALTO]] e
+mantenere in un altro paragrafo [[ELENCO_SUBAPPALTATORI]]. Non modificare il 5.3.
+Conservare titoli, numerazione, label precedenti e storico revisioni.
+Le immagini vengono salvate dentro i JSON locali; le anteprime in Dati/Anteprime.
+Non caricare questi file o altri documenti aziendali su GitHub.
+Collaudare prima su una copia completa della cartella portable.
