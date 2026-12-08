@@ -8,7 +8,7 @@ namespace MyrthaPOS;
 internal static class WordEngine
 {
     const string Marker="[[SCHEDE_LAVORAZIONE]]";
-    static object? Find(dynamic range,string token){dynamic r=range.Duplicate;dynamic f=r.Find;f.ClearFormatting();f.Text=token;f.Forward=true;f.Wrap=0;f.MatchWildcards=false;f.MatchCase=false;return (bool)f.Execute()? (object)r:null;}
+    static object? Find(dynamic range,string token){dynamic r=range.Duplicate;dynamic f=r.Find;f.ClearFormatting();f.Text=token;f.Forward=true;f.Wrap=0;f.MatchWildcards=false;f.MatchCase=false;f.MatchWholeWord=false;return (bool)f.Execute()? (object)r:null;}
     static dynamic Required(dynamic doc,string token){return Find(doc.Content,token)??throw new InvalidDataException("Nel modello Word manca "+token);}
     static void Replace(dynamic doc,string token,string value){int start=(int)doc.Content.Start;while(start<(int)doc.Content.End){dynamic range=doc.Range(start,doc.Content.End);object? hit=Find(range,token);if(hit==null)break;dynamic r=hit;r.Text=value;start=(int)r.End;}}
     static void ListText(dynamic doc,string token,IEnumerable<string> values){dynamic r=Required(doc,token);string text=string.Join("\r",values.Where(x=>!string.IsNullOrWhiteSpace(x)));r.Text=text;if(text.Length>0)r.ListFormat.ApplyBulletDefault();}
@@ -27,13 +27,14 @@ internal static class WordEngine
             row++;
         }
     }
-    static int ReplaceStory(dynamic doc,string token,string value){
-        int count=0;
-        foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){int start=(int)current.Start;
-            while(start<(int)current.End){dynamic range=current.Duplicate;range.Start=start;object? hit=Find(range,token);if(hit==null)break;dynamic r=hit;r.Text=value;start=(int)r.End;count++;}
+    static void ReplaceFields(dynamic doc,PosData p){
+        var values=PosData.Keys.ToDictionary(k=>"[["+k+"]]",k=>Format(k,p.Get(k)),StringComparer.OrdinalIgnoreCase);values["[[REV_NUM]]"]=p.Get("REVISIONE");bool revision=false;
+        foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){string original=(string)current.Text;
+            var keys=Regex.Matches(original,@"\[\[[A-Z_0-9]+\]\]",RegexOptions.IgnoreCase).Cast<Match>().Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Where(values.ContainsKey).ToArray();
+            foreach(string token in keys){int start=(int)current.Start;while(start<(int)current.End){dynamic range=current.Duplicate;range.Start=start;object? hit=Find(range,token);if(hit==null)break;dynamic r=hit;r.Text=values[token];start=(int)r.End;if(token.Equals("[[REV_NUM]]",StringComparison.OrdinalIgnoreCase))revision=true;}}
             current=current.NextStoryRange;
         }}
-        return count;
+        if(!revision)throw new InvalidDataException("Nel modello Word manca [[REV_NUM]] per la revisione corrente (copertina).");
     }
     static void FillSubs(dynamic doc,PosData p,List<string[]> selected){ListText(doc,"[[ELENCO_SUBAPPALTATORI]]",selected.Select(x=>PosData.Cell(x,0)));dynamic anchor=Required(doc,"[[SUB]]");dynamic table=anchor.Tables[1];Replace(doc,"[[TABELLE_SUBAPPALTATORI]]",selected.Count==0?"Non applicabile.":"");if(selected.Count==0){table.Delete();return;}
         var tables=new List<object>{(object)table};dynamic previous=table;
@@ -49,25 +50,23 @@ internal static class WordEngine
     internal static List<string> CheckTemplate(string file){
         var errors=new List<string>();if(!File.Exists(file)){errors.Add("Manca Template/POS_Modello.docx");return errors;}
         try{using var zip=ZipFile.OpenRead(file);XNamespace ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-            var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach(var entry in zip.Entries.Where(x=>Regex.IsMatch(x.FullName,@"^word/(document|header\d+|footer\d+)\.xml$"))){using var stream=entry.Open();var xml=XDocument.Load(stream);foreach(var para in xml.Descendants(ns+"p")){string text=string.Concat(para.Descendants(ns+"t").Select(x=>x.Value));foreach(Match hit in Regex.Matches(text,@"\[\[([A-Z_0-9]+)\]\]",RegexOptions.IgnoreCase))keys.Add(hit.Groups[1].Value);}}
+            var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);bool bodyFound=false;
+            foreach(var entry in zip.Entries.Where(x=>Regex.IsMatch(x.FullName,@"^word/(document|header\d+|footer\d+)\.xml$"))){using var stream=entry.Open();var xml=XDocument.Load(stream);if(entry.FullName=="word/document.xml"){bodyFound=true;errors.AddRange(DescriptionWord.CheckAnchors(xml));}foreach(var para in xml.Descendants(ns+"p")){string text=string.Concat(para.Descendants(ns+"t").Select(x=>x.Value));foreach(Match hit in Regex.Matches(text,@"\[\[([A-Z_0-9]+)\]\]",RegexOptions.IgnoreCase))keys.Add(hit.Groups[1].Value);}}
+            if(!bodyFound)errors.Add("Modello Word senza documento principale.");
             var required=RequiredTemplateKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);var allowed=required.Concat(PosData.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var missing=required.Where(x=>!keys.Contains(x)).OrderBy(x=>x).ToArray();if(missing.Length>0)errors.Add("Modello Word: mancano i segnaposto "+string.Join(", ",missing.Select(x=>"[["+x+"]]")));
-            errors.AddRange(DescriptionWord.CheckAnchors(file));
             var unknown=keys.Where(x=>!allowed.Contains(x)).OrderBy(x=>x).ToArray();if(unknown.Length>0)errors.Add("Modello Word: segnaposto non riconosciuti "+string.Join(", ",unknown.Select(x=>"[["+x+"]]")));
         }catch(Exception ex){errors.Add("Impossibile verificare il modello Word: "+ex.Message);}return errors;
     }
     public static List<string> Check(PosData p,Layout layout){var errors=CheckTemplate(Path.Combine(layout.Templates,"POS_Modello.docx"));var jobs=p.Jobs.Where(x=>PosData.Yes(PosData.Cell(x,0))).ToList();if(jobs.Count==0)errors.Add("Seleziona almeno una scheda di lavorazione.");foreach(var j in jobs){try{if(!File.Exists(layout.SheetPath(PosData.Cell(j,1))))errors.Add("Scheda non trovata: "+PosData.Cell(j,1));}catch(Exception e){errors.Add(e.Message);}if(!int.TryParse(PosData.Cell(j,2),out _))errors.Add("Ordine non valido: "+PosData.Cell(j,1));}
         if(p.SubCount<0||p.SubCount>PosData.MaxSubs)errors.Add("Numero subappaltatori non valido.");var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);for(int i=0;i<Math.Clamp(p.SubCount,0,PosData.MaxSubs);i++){string name=p.Subs.ElementAtOrDefault(i)??"";if(string.IsNullOrWhiteSpace(name)){errors.Add("Seleziona il subappaltatore "+(i+1)+".");continue;}if(!used.Add(name))errors.Add("Subappaltatore duplicato: "+name);if(!p.SubDirectory.Any(x=>string.Equals(PosData.Cell(x,0),name,StringComparison.OrdinalIgnoreCase)))errors.Add("Subappaltatore assente dalla rubrica: "+name);}
         return errors;}
-    public static string Generate(PosData p,Layout layout,string output,IReadOnlyList<PosRevision> history){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;dynamic? sheet=null;try{
-        app=Activator.CreateInstance(type)!;app.Visible=false;app.DisplayAlerts=0;app.AutomationSecurity=3;
+    public static string Generate(PosData p,Layout layout,string output,IReadOnlyList<PosRevision> history){var errors=Check(p,layout);if(errors.Count>0)throw new InvalidDataException(string.Join("\n",errors));var type=Type.GetTypeFromProgID("Word.Application")??throw new InvalidOperationException("Microsoft Word desktop non è disponibile.");dynamic? app=null;dynamic? doc=null;try{
+        app=Activator.CreateInstance(type)!;app.Visible=false;app.ScreenUpdating=false;app.DisplayAlerts=0;app.AutomationSecurity=3;
         doc=app.Documents.Open(FileName:Path.Combine(layout.Templates,"POS_Modello.docx"),ReadOnly:true,AddToRecentFiles:false,Visible:false);
         // Prima lo storico, poi i segnaposto della revisione corrente.
         FillHistory(doc,history);
-        p.Lookup();if(ReplaceStory(doc,"[[REV_NUM]]",p.Get("REVISIONE"))==0)throw new InvalidDataException("Nel modello Word manca [[REV_NUM]] per la revisione corrente (copertina).");ReplaceStory(doc,"[[REV_DESC]]",p.Get("REV_DESC"));
-        ReplaceStory(doc,"[[DATA]]",p.Get("DATA"));
-        foreach(var k in PosData.Keys.Where(k=>k!="REV_DESC"&&k!="DATA"))ReplaceStory(doc,"[["+k+"]]",Format(k,p.Get(k)));
+        p.Lookup();ReplaceFields(doc,p);
         var subs=p.Subs.Take(p.SubCount).Where(x=>!string.IsNullOrWhiteSpace(x)).Select(n=>p.SubDirectory.First(x=>string.Equals(PosData.Cell(x,0),n,StringComparison.OrdinalIgnoreCase))).ToList();FillSubs(doc,p,subs);
         FillRows(doc,"[[LAVORATORE_NOME]]",p.Workers.Where(x=>PosData.Yes(PosData.Cell(x,2))),2);
         ListText(doc,"[[ELENCO_ADDETTI_EMERGENZE]]",p.Workers.Where(x=>PosData.Yes(PosData.Cell(x,2))&&PosData.Yes(PosData.Cell(x,3))).Select(x=>PosData.Cell(x,0)));
@@ -75,24 +74,24 @@ internal static class WordEngine
         var jobs=p.Jobs.Where(x=>PosData.Yes(PosData.Cell(x,0))).OrderBy(x=>PosData.Number(PosData.Cell(x,2))).ToList();ListText(doc,"[[ELENCO_LAVORAZIONI]]",jobs.Select(x=>PosData.Cell(x,3)));
         // Insert each file before the still-existing marker, re-finding it after each insertion.
         for(int i=0;i<jobs.Count;i++){
-            string path=layout.SheetPath(PosData.Cell(jobs[i],1));sheet=app.Documents.Open(FileName:path,ReadOnly:true,AddToRecentFiles:false,Visible:false);
-            string title=((string)sheet.Paragraphs[1].Range.Text).Trim('\r','\a',' ','\n');if(title.Length==0)title=Path.GetFileNameWithoutExtension(path);sheet.Close(SaveChanges:0);sheet=null;
+            string path=layout.SheetPath(PosData.Cell(jobs[i],1));
             dynamic m=Required(doc,Marker);int pos=(int)m.Start;dynamic insertion=doc.Range(pos,pos);if(i>0){insertion.InsertBreak(7);m=Required(doc,Marker);pos=(int)m.Start;insertion=doc.Range(pos,pos);}
             insertion.InsertFile(FileName:path,ConfirmConversions:false,Link:false,Attachment:false);
             // Marker stays outside the inserted document. Ensure separation even if the source ends without a paragraph.
             dynamic end=Required(doc,Marker);int endPos=(int)end.Start;if(endPos<=pos)throw new InvalidDataException("Inserimento scheda non riuscito: "+path);
             dynamic first=doc.Range(pos,Math.Min(pos+1,endPos)).Paragraphs[1].Range;
             string original=((string)first.Text).TrimEnd('\r','\a');if(original.Contains(Marker))throw new InvalidDataException("Separazione scheda non riuscita: "+path);
+            string title=original.Trim();if(title.Length==0)title=Path.GetFileNameWithoutExtension(path);
             // Same numbering and formatting as the original VBA.
             first.Text="21."+(i+1)+" "+title+"\r";dynamic heading=doc.Range(pos,pos+1).Paragraphs[1].Range;heading.Style=-3;heading.Font.Name="Calibri Light";heading.Font.Size=14;heading.Font.Color=46+116*256+181*65536;heading.Font.Bold=0;
         }
         dynamic marker=Required(doc,Marker);marker.Text="";
         var formats=new HashSet<string>(new[]{"descrizione attività:","sottofasi:","valutazione del rischio relativo alle attrezzature/sotanze impiegate:","valutazione del rischio relativo alle attrezzature/sostanze impiegate:","valutazione del rischio relativo alle sottofasi:"},StringComparer.OrdinalIgnoreCase);
-        foreach(dynamic par in doc.Paragraphs){dynamic r=par.Range;string text=((string)r.Text).Trim('\r','\a',' ','\n');if(formats.Contains(text)){r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
+        foreach(string phrase in formats){int start=0;while(start<(int)doc.Content.End){object? match=Find(doc.Range(start,doc.Content.End),phrase);if(match==null)break;dynamic hit=match;dynamic r=hit.Paragraphs[1].Range;start=Math.Max((int)hit.End,(int)r.End);string text=((string)r.Text).Trim('\r','\a',' ','\n');if(!formats.Contains(text))continue;r.ParagraphFormat.Alignment=0;r.Font.Name="Calibri Light";r.Font.Size=10;r.Font.Color=0;r.Font.Bold=-1;r.Font.Underline=1;}}
         DescriptionWord.Render(doc,p,layout);
-        doc.Repaginate();doc.Fields.Update();foreach(dynamic toc in doc.TablesOfContents)toc.Update();doc.Repaginate();foreach(dynamic toc in doc.TablesOfContents)toc.Update();
+        doc.Repaginate();doc.Fields.Update();foreach(dynamic toc in doc.TablesOfContents)toc.Update();doc.Repaginate();foreach(dynamic toc in doc.TablesOfContents)toc.UpdatePageNumbers();
         var remaining=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(dynamic story in doc.StoryRanges){dynamic? current=story;while(current!=null){foreach(Match hit in Regex.Matches((string)current.Text,@"\[\[[A-Z_0-9]+\]\]",RegexOptions.IgnoreCase))remaining.Add(hit.Value);current=current.NextStoryRange;}}if(remaining.Count>0)throw new InvalidDataException("Segnaposto non compilati: "+string.Join(", ",remaining));
         if(File.Exists(output))throw new IOException("Il file Word esiste già.");
         doc.SaveAs2(FileName:output,FileFormat:12);doc.Close(SaveChanges:0);doc=null;return output;
-    }finally{if(sheet!=null)try{sheet.Close(SaveChanges:0);}catch{}if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}}}
+    }finally{if(doc!=null)try{doc.Close(SaveChanges:0);}catch{}if(app!=null){try{app.Quit(SaveChanges:0);}catch{}try{Marshal.FinalReleaseComObject(app);}catch{}}}}
 }

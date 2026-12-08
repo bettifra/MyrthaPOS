@@ -39,6 +39,7 @@ internal static class PersonnelRules
     }
     static bool YesEmergency(string[] w,string role)=>PosData.Yes(PosData.Cell(w,3))||Emergency(role);
     public static void MergeWorkers(PosData work, IEnumerable<string[]> people){
-        foreach(var person in people){string id=PosData.Cell(person,3);if(id.Length==0)continue;if(!work.Personnel.Any(x=>PosData.Cell(x,3)==id))work.Personnel.Add((string[])person.Clone());if(!work.Workers.Any(x=>PosData.Cell(x,4)==id))work.Workers.Add(new[]{person[0],Role("",false),"0","0",id});}
+        var personnelIds=work.Personnel.Select(x=>PosData.Cell(x,3)).ToHashSet(StringComparer.Ordinal);var workerIds=work.Workers.Select(x=>PosData.Cell(x,4)).ToHashSet(StringComparer.Ordinal);
+        foreach(var person in people){string id=PosData.Cell(person,3);if(id.Length==0)continue;if(personnelIds.Add(id))work.Personnel.Add((string[])person.Clone());if(workerIds.Add(id))work.Workers.Add(new[]{person[0],Role("",false),"0","0",id});}
     }
 }

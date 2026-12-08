@@ -73,7 +73,7 @@ internal static class PosArchive
         var r=new PosRevision{Number=number,Date=data.Get("DATA"),Description=data.Get("REV_DESC"),GeneratedAt=DateTime.Now,BaseRevision=data.BaseRevision,Version="0.9"};
         r.WordFile="POS_"+safe+"_rev."+r.Display+".docx";r.DataFile="Dati_"+safe+"_rev."+r.Display+".json";
         project.Name=name;project.Address=Address(data);project.Revisions.Add(r);
-        var snapshot=data.Clone();snapshot.ProjectId=project.Id;snapshot.Fields["REVISIONE"]=r.Display;snapshot.Fields["DATA"]=r.Date;snapshot.RevisionHistory=project.Revisions.ToList();snapshot.Lookup();
+        var snapshot=data.Clone(false);snapshot.ProjectId=project.Id;snapshot.Fields["REVISIONE"]=r.Display;snapshot.Fields["DATA"]=r.Date;snapshot.RevisionHistory=project.Revisions.ToList();snapshot.Lookup();
         string staging=Path.Combine(layout.Output,".myrtha-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(staging);
         string finalWord=FileIn(folder,r.WordFile),finalData=FileIn(folder,r.DataFile);bool wordMoved=false,dataMoved=false;
         try{
@@ -103,17 +103,19 @@ internal static class PosCatalog
     }
     static string Key(string[] a,int i)=>PosData.Cell(a,i).Trim();
     static string[] Strip(string[] a,int[] local,bool comparison=false){var b=(string[])a.Clone();foreach(int i in local)if(i<b.Length&&(comparison||!(local.Length==2&&local[0]==0&&i==2)))b[i]="0";return b;}
-    static bool Same(string[] a,string[] b,int[] local)=>Strip(a,local,true).SequenceEqual(Strip(b,local,true),StringComparer.Ordinal);
+    static bool Same(string[] a,string[] b,int[] local){if(a.Length!=b.Length)return false;for(int i=0;i<a.Length;i++)if(!local.Contains(i)&&!string.Equals(a[i],b[i],StringComparison.Ordinal))return false;return true;}
+    static Dictionary<string,string[]> Index(IEnumerable<string[]> rows,int key)=>rows.Where(x=>Key(x,key).Length>0).GroupBy(x=>Key(x,key),StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First(),StringComparer.OrdinalIgnoreCase);
     public static PosData From(PosData p){PersonnelRules.Migrate(p);var g=PosData.Empty();g.PersonnelMigrated=true;g.Personnel=p.Personnel.Select(x=>(string[])x.Clone()).ToList();PersonnelRules.EnsureRoles(p);g.CustomRoles=new List<string>(p.CustomRoles!);g.Fields.Clear();foreach(var (general,work,_,key,local) in Sets(g,p,p))foreach(var row in work.Where(x=>Key(x,key).Length>0))general.Add(Strip(row,local));return g;}
     public static bool ApplyEdits(PosData global,PosData work,PosData before){
         bool changed=false;
         foreach(var (general,rows,old,key,local) in Sets(global,work,before)){
+            var currentKeys=Index(rows,key);var previousRows=Index(old,key);
             foreach(var prev in old.Where(x=>Key(x,key).Length>0)){
-                string k=Key(prev,key);if(rows.Any(x=>Key(x,key).Equals(k,StringComparison.OrdinalIgnoreCase)))continue;
+                string k=Key(prev,key);if(currentKeys.ContainsKey(k))continue;
                 int i=general.FindIndex(x=>Key(x,key).Equals(k,StringComparison.OrdinalIgnoreCase));if(i>=0&&Same(general[i],prev,local)){general.RemoveAt(i);changed=true;}
             }
             foreach(var row in rows.Where(x=>Key(x,key).Length>0)){
-                string k=Key(row,key);var prev=old.FirstOrDefault(x=>Key(x,key).Equals(k,StringComparison.OrdinalIgnoreCase));if(prev!=null&&Same(row,prev,local))continue;
+                string k=Key(row,key);previousRows.TryGetValue(k,out var prev);if(prev!=null&&Same(row,prev,local))continue;
                 int i=general.FindIndex(x=>Key(x,key).Equals(k,StringComparison.OrdinalIgnoreCase));if(i<0)general.Add(Strip(row,local));else general[i]=Strip(row,local);changed=true;
             }
         }
@@ -122,7 +124,7 @@ internal static class PosCatalog
     public static PosData ForNew(PosData work,PosData global){
         var result=PosData.Empty();result.CustomRoles=new List<string>(global.CustomRoles??new List<string>());result.PersonnelMigrated=true;PersonnelRules.MergeWorkers(result,global.Personnel);
         foreach(var (general,rows,old,key,local) in Sets(global,result,work)){
-            foreach(var entry in general){var row=(string[])entry.Clone();var prior=old.FirstOrDefault(x=>Key(x,key).Equals(Key(row,key),StringComparison.OrdinalIgnoreCase));if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
+            var previousRows=Index(old,key);foreach(var entry in general){var row=(string[])entry.Clone();previousRows.TryGetValue(Key(row,key),out var prior);if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
         }
         return result;
     }
@@ -144,7 +146,7 @@ internal static class PosCatalog
                 return result.Subs.Take(result.SubCount).Any(x=>string.Equals(x,k,StringComparison.OrdinalIgnoreCase));
             }
             work.RemoveAll(row=>!WasUsed(row));
-            foreach(var row in general){string k=Key(row,key);if(k.Length>0&&!work.Any(x=>Key(x,key).Equals(k,StringComparison.OrdinalIgnoreCase)))work.Add(Strip(row,local));}
+            var known=work.Select(x=>Key(x,key)).ToHashSet(StringComparer.OrdinalIgnoreCase);foreach(var row in general){string k=Key(row,key);if(k.Length>0&&known.Add(k))work.Add(Strip(row,local));}
         }
         return result;
     }

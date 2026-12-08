@@ -13,7 +13,9 @@ internal sealed class PosData
     public string ProjectId {get;set;}="";
     public int? BaseRevision {get;set;}
     public List<PosRevision> RevisionHistory {get;set;}=new();
-    public PosData Clone()=>JsonSerializer.Deserialize<PosData>(JsonSerializer.SerializeToUtf8Bytes(this))??throw new InvalidDataException("Copia dati non riuscita.");
+    public PosData Clone(bool copyImageBytes=true)=>new(){Description=Description.Copy(copyImageBytes),Fields=new(Fields,StringComparer.OrdinalIgnoreCase),SubCount=SubCount,ProjectId=ProjectId,BaseRevision=BaseRevision,RevisionHistory=RevisionHistory.Select(r=>new PosRevision{Number=r.Number,Date=r.Date,Description=r.Description,WordFile=r.WordFile,DataFile=r.DataFile,GeneratedAt=r.GeneratedAt,Version=r.Version,BaseRevision=r.BaseRevision}).ToList(),CspEqualsCse=CspEqualsCse,Subs=(string[])Subs.Clone(),Workers=CopyRows(Workers),Chemicals=CopyRows(Chemicals),Jobs=CopyRows(Jobs),Personnel=CopyRows(Personnel),PersonnelMigrated=PersonnelMigrated,CustomRoles=CustomRoles==null?null:new List<string>(CustomRoles),MigrationNotes=new(MigrationNotes),DT=CopyRows(DT),CC=CopyRows(CC),SubDirectory=CopyRows(SubDirectory)};
+    static List<string[]> CopyRows(List<string[]> rows)=>rows.Select(r=>(string[])r.Clone()).ToList();
+    static readonly JsonSerializerOptions SaveOptions=new(){WriteIndented=false};
     public PosData CatalogBaseline()=>new(){Chemicals=Chemicals.Select(r=>(string[])r.Clone()).ToList(),Jobs=Jobs.Select(r=>(string[])r.Clone()).ToList(),SubDirectory=SubDirectory.Select(r=>(string[])r.Clone()).ToList()};
     public bool CspEqualsCse {get;set;} // Assente nei vecchi archivi: false per default.
     public string[] Subs {get;set;} = new string[MaxSubs];
@@ -29,12 +31,12 @@ internal sealed class PosData
     public List<string[]> SubDirectory {get;set;} = new();
     public static readonly string[] Keys = "NOME_CANTIERE VIA_CANTIERE CITTA_CANTIERE DATA REVISIONE NOME_DT TEL_DT EMAIL_DT NOME_CC TEL_CC EMAIL_CC COMMITTENTE RUP_RL IND_RUP_RL TEL_RUP_RL EMAIL_RUP_RL CSP IVA_CSP IND_CSP EMAIL_CSP TEL_CSP CSE IVA_CSE IND_CSE EMAIL_CSE TEL_CSE EURO_LAV EURO_SIC I_LAV GG_LAV F_LAV MAX_LAV REV_DESC".Split(' ');
     public static readonly string[] SubKeys = "SUB IND_SUB CITTA_SUB T_SUB E_SUB IVA_SUB DL_SUB RSPP_SUB MC_SUB RLS_SUB".Split(' ');
-    public static bool Yes(string? s) => new[]{"1","-1","TRUE","VERO","SI","SÌ","X"}.Contains((s??"").Trim().ToUpperInvariant());
+    public static bool Yes(string? s) => (s??"").Trim().ToUpperInvariant() is "1" or "-1" or "TRUE" or "VERO" or "SI" or "SÌ" or "X";
     public static int Number(string? s) => int.TryParse(s,out var i)?i:0;
     public static string Cell(string[] row,int i) => i<row.Length ? row[i]??"" : "";
     public static PosData Empty() {var p=new PosData(); foreach(var k in Keys)p.Fields[k]=""; p.Fields["DATA"]=DateTime.Today.ToString("dd/MM/yyyy");p.Fields["REVISIONE"]="01";p.Fields["REV_DESC"]="Prima emissione";return p;}
     public string Get(string k)=> Fields.TryGetValue(k,out var v)?v??"":"";
-    public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";using(var stream=new FileStream(tmp,FileMode.Create,FileAccess.Write,FileShare.None))JsonSerializer.Serialize(stream,this,new JsonSerializerOptions{WriteIndented=true});File.Move(tmp,file,true);}
+    public void Save(string file) {Directory.CreateDirectory(Path.GetDirectoryName(file)!); string tmp=file+".tmp";using(var stream=new FileStream(tmp,FileMode.Create,FileAccess.Write,FileShare.None))JsonSerializer.Serialize(stream,this,SaveOptions);File.Move(tmp,file,true);}
     public static PosData Load(string file){using var stream=File.OpenRead(file);return JsonSerializer.Deserialize<PosData>(stream)??throw new InvalidDataException("Archivio non valido.");}
     public void Lookup(){
         if(!PersonnelMigrated){foreach(var (key,rows) in new[]{("DT",DT),("CC",CC)}){var r=rows.FirstOrDefault(x=>string.Equals(Cell(x,0),Get("NOME_"+key),StringComparison.OrdinalIgnoreCase));if(r!=null){Fields["TEL_"+key]=Cell(r,1);Fields["EMAIL_"+key]=Cell(r,2);}}return;}
