@@ -56,7 +56,9 @@ internal sealed class DescriptionEditor : UserControl
         previewCommands.FlowDirection=FlowDirection.RightToLeft;Add(previewCommands,"Anteprima Word",()=>preview(Section));Add(previewCommands,"Anteprima rapida",ShowQuickPreview);
         var actionRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,300));actionRow.RowStyles.Add(new RowStyle(SizeType.Percent,100));actionRow.Controls.Add(editCommands,0,0);actionRow.Controls.Add(previewCommands,1,0);
         commands.Controls.Add(insertCommands,0,0);commands.Controls.Add(actionRow,0,1);
-        mode.Items.AddRange(new object[]{"Seleziona modalità…",DescriptionRules.Modes[0],DescriptionRules.Modes[1],DescriptionRules.Modes[2]});mode.SelectedIndexChanged+=(s,e)=>{if(loading)return;get().Description.SubMode=mode.SelectedIndex switch{1=>"none",2=>"partial",3=>"total",_=>""};changed();UpdateInfo();UpdateSubView();};
+        mode.Items.AddRange(new object[]{"Seleziona modalità…",DescriptionRules.Modes[0],DescriptionRules.Modes[1],DescriptionRules.Modes[2]});
+        void FitMode(){int required=mode.Items.Cast<object>().Max(x=>TextRenderer.MeasureText(Convert.ToString(x)??"",mode.Font).Width)+SystemInformation.VerticalScrollBarWidth+24;int limit=Math.Max(120,Screen.FromControl(this).WorkingArea.Width-40);mode.DropDownWidth=Math.Min(required,limit);int available=Math.Max(120,subPanel.ClientSize.Width-subPanel.Padding.Horizontal-mode.Margin.Horizontal);int target=Math.Min(required,Math.Min(limit,available));if(mode.Width!=target)mode.Width=target;}
+        mode.FontChanged+=(s,e)=>FitMode();mode.DpiChangedAfterParent+=(s,e)=>FitMode();subPanel.SizeChanged+=(s,e)=>FitMode();HandleCreated+=(s,e)=>FitMode();FitMode();mode.SelectedIndexChanged+=(s,e)=>{if(loading)return;get().Description.SubMode=mode.SelectedIndex switch{1=>"none",2=>"partial",3=>"total",_=>""};changed();UpdateInfo();UpdateSubView();};
         subPanel.Controls.Add(new Label{Text="Modalità di subappalto",AutoSize=true,Margin=new Padding(5,9,5,5)});subPanel.Controls.Add(mode);subPanel.Controls.Add(Cmd("Apri Subappaltatori",openSubs));subPanel.Controls.Add(Cmd("Anteprima rapida",ShowQuickPreview));subPanel.Controls.Add(Cmd("Anteprima Word",()=>preview(Section)));
         var content=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};content.Controls.Add(grid);grid.BringToFront();
         var activityLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4};activityLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));activityLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -95,8 +97,28 @@ internal sealed class DescriptionEditor : UserControl
     }
     void ShowQuickPreview(){try{QuickDescriptionPreview.Show(this,get(),Section,subNames());}catch(Exception ex){MessageBox.Show(this,ex.Message,"Anteprima rapida",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
     public void GoTo(string key){int index=Array.IndexOf(DescriptionRules.Keys,key);if(index>=0)section=index;RefreshData();}
-    public void RefreshData(int select=-1){loading=true;try{grid.Rows.Clear();for(int i=0;i<3;i++){sectionButtons[i].BackColor=i==Section?UiTheme.Teal:Color.White;sectionButtons[i].ForeColor=i==Section?Color.White:UiTheme.Navy;}if(Section!=2)foreach(var b in Blocks){string summary=b.Summary;string visible=(b.Kind is "text" or "heading")&&summary.Length>280?summary[..280]+"…":summary;int row=grid.Rows.Add(TypeLabel(b),visible);grid.Rows[row].Cells[1].ToolTipText=b.Kind is "text" or "heading"?b.Text:summary;}if(grid.Rows.Count>0)grid.CurrentCell=grid.Rows[Math.Clamp(select,0,grid.Rows.Count-1)].Cells[0];mode.SelectedIndex=get().Description.SubMode switch{"none"=>1,"partial"=>2,"total"=>3,_=>0};subPanel.Visible=Section==2;commands.Visible=Section!=2;image.Visible=pair.Visible=multi.Visible=Section!=2;
+    public void RefreshData(int select=-1){loading=true;try{grid.Rows.Clear();for(int i=0;i<3;i++){sectionButtons[i].BackColor=i==Section?UiTheme.Teal:Color.White;sectionButtons[i].ForeColor=i==Section?Color.White:UiTheme.Navy;}if(Section!=2)foreach(var b in Blocks){string summary=b.Summary;string visible=(b.Kind is "text" or "heading")&&summary.Length>280?summary[..280]+"…":summary;int row=grid.Rows.Add(TypeLabel(b),visible);grid.Rows[row].Cells[1].ToolTipText=WrapTooltip(b.Kind is "text" or "heading"?b.Text:summary);}if(grid.Rows.Count>0)grid.CurrentCell=grid.Rows[Math.Clamp(select,0,grid.Rows.Count-1)].Cells[0];mode.SelectedIndex=get().Description.SubMode switch{"none"=>1,"partial"=>2,"total"=>3,_=>0};subPanel.Visible=Section==2;commands.Visible=Section!=2;image.Visible=pair.Visible=multi.Visible=Section!=2;
         if(Section==2){var old=Blocks.Where(b=>b.Kind is "text" or "heading").ToList();activityEditor.Text=string.Join("\n\n",old.Select(b=>b.Text));}UpdateSubView();}finally{loading=false;}fitLayout?.Invoke();Selection();UpdateInfo();}
+    // A native tooltip otherwise tries to display an entire paragraph on a single line.
+    string WrapTooltip(string text){
+        var area=Screen.FromControl(grid).WorkingArea;int width=Math.Max(120,Math.Min(area.Width*2/3,(int)(850*grid.DeviceDpi/96f)));
+        int maxLines=Math.Max(4,(area.Height/2)/Math.Max(1,grid.Font.Height));
+        var lines=new List<string>();
+        foreach(string paragraph in text.Replace("\r\n","\n").Replace('\r','\n').Split('\n')){
+            string line="";
+            foreach(string word in paragraph.Split(' ',StringSplitOptions.RemoveEmptyEntries)){
+                string candidate=line.Length==0?word:line+" "+word;
+                if(line.Length>0&&TextRenderer.MeasureText(candidate,grid.Font).Width>width){lines.Add(line);line="";}
+                string rest=word;
+                if(line.Length==0){while(rest.Length>1&&TextRenderer.MeasureText(rest,grid.Font).Width>width){int n=1;while(n<rest.Length&&TextRenderer.MeasureText(rest[..(n+1)],grid.Font).Width<=width)n++;lines.Add(rest[..n]);rest=rest[n..];}line=rest;}
+                else line=candidate;
+                if(lines.Count>=maxLines)return string.Join("\n",lines.Take(maxLines))+"\n… Doppio clic per leggere tutto il testo.";
+            }
+            lines.Add(line);
+            if(lines.Count>=maxLines)return string.Join("\n",lines.Take(maxLines))+"\n… Doppio clic per leggere tutto il testo.";
+        }
+        return string.Join("\n",lines);
+    }
     void UpdateSubView(){bool sub=Section==2;activityPanel.Visible=sub;grid.Visible=!sub;if(sub){activityPanel.BringToFront();string m=get().Description.SubMode;declarationLabel.Text=DescriptionRules.Declaration(m);activityEditor.Enabled=m is "partial" or "total";activityEditor.Visible=activityEditor.Enabled;activityEditor.Parent!.Controls[1].Visible=activityEditor.Enabled;}}
     void UpdateInfo(){int images=Blocks.Sum(b=>b.Images.Count);info.Text=Section==2?"Le imprese provengono dalla scheda Subappaltatori; il testo descrive solo le attività affidate.":$"{Blocks.Count} blocchi · {images} immagini   |   Doppio clic per modificare; i nuovi blocchi seguono la riga selezionata.";string[] names=subNames();subStatus.Text=$"{subCount()} imprese dichiarate"+(names.Length>0?": "+string.Join(", ",names):"");bool conflict=(get().Description.SubMode=="none"&&subCount()>0)||((get().Description.SubMode is "partial" or "total")&&subCount()==0);subStatus.ForeColor=conflict?Color.Firebrick:UiTheme.Navy;subStatus.Visible=Section==2&&(get().Description.SubMode!="none"||conflict);if(conflict)subStatus.Text+=" · Verifica la coerenza con la dichiarazione.";}
     void Selection(){if(loading||edit==null)return;int n=Selected;bool valid=Section!=2&&n>=0&&n<Blocks.Count;edit.Enabled=valid&&Blocks[n].Kind!="break";delete.Enabled=valid;up.Enabled=valid&&n>0;down.Enabled=valid&&n<Blocks.Count-1;}

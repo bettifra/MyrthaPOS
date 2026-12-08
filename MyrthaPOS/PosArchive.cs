@@ -124,7 +124,7 @@ internal static class PosCatalog
     public static PosData ForNew(PosData work,PosData global){
         var result=PosData.Empty();result.CustomRoles=new List<string>(global.CustomRoles??new List<string>());result.PersonnelMigrated=true;PersonnelRules.MergeWorkers(result,global.Personnel);
         foreach(var (general,rows,old,key,local) in Sets(global,result,work)){
-            var previousRows=Index(old,key);foreach(var entry in general){var row=(string[])entry.Clone();previousRows.TryGetValue(Key(row,key),out var prior);if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
+            var previousRows=Index(old,key);foreach(var entry in general){var row=(string[])entry.Clone();previousRows.TryGetValue(Key(row,key),out var prior);if(ReferenceEquals(rows,result.Chemicals)){if(row.Length>3)row[3]="0";}else if(prior!=null)foreach(int i in local)if(i<row.Length)row[i]=PosData.Cell(prior,i);rows.Add(row);}
         }
         return result;
     }

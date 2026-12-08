@@ -109,7 +109,7 @@ internal sealed partial class MainForm:Form
     bool updatingDynamic;
     readonly Label[] workerSummary=new Label[4];
     Label? chemicalSummary;
-    Action? refreshChemicalFilter;
+    Action? refreshChemicalFilter,resetChemicalFilter;
     Label? workerHelp;
     Action? fitWorkerSummary;
     Button? endDateButton;
@@ -238,7 +238,7 @@ internal sealed partial class MainForm:Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=UiTheme.Font(22,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
         var headingDetails=new Label{Dock=DockStyle.Fill,Text="Editor di piani operativi di sicurezza per il settore piscine",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.9 · FIX 3",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.9 · FIX 4",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -256,7 +256,7 @@ internal sealed partial class MainForm:Form
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=UiTheme.Selection,ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.9 – FIX 3",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.9 – FIX 4",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         var normalHeading=heading.Font;var normalDescription=headingDetails.Font;var normalName=projectName.Font;var normalDetails=projectDetails.Font;var normalVersion=version.Font;var normalFooter=footerVersion.Font;
         var normalTabFont=UiTheme.Font(13,FontStyle.Bold);
@@ -334,7 +334,7 @@ internal sealed partial class MainForm:Form
         }finally{shell.ResumeLayout(true);sizing=false;}FitLogo();fitWorkerSummary?.Invoke();}
         fitBars=FitBars;shell.ClientSizeChanged+=(s,e)=>FitBars();Shown+=(s,e)=>{if(restoreMaximized)WindowState=FormWindowState.Maximized;FitBars();};
         Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)lastMaximized=WindowState==FormWindowState.Maximized;};
-        BuildSite();BuildDescription();BuildSubs();BuildGrid("Dati_Lavoratori",new[]{"Lavoratore","Mansione","Presente","Addetti emergenze"},new[]{2,3},"Seleziona i lavoratori presenti in cantiere.");BuildGrid("Dati_Chimici",new[]{"Sostanza","Produttore","Utilizzo","Seleziona"},new[]{3},"Seleziona i prodotti effettivamente utilizzati.");BuildGrid("Schede",new[]{"Seleziona","Nome file Word","Ordine","Titolo scheda"},new[]{0},"Seleziona e ordina le schede. Doppio clic sul nome file per sceglierlo dalla cartella.",true);
+        BuildSite();BuildDescription();BuildSubs();BuildGrid("Dati_Lavoratori",new[]{"Lavoratore","Mansione","Presente","Addetti emergenze"},new[]{2,3},"Seleziona i lavoratori e almeno un addetto alle emergenze presenti in cantiere.");BuildGrid("Dati_Chimici",new[]{"Sostanza","Produttore","Utilizzo","Seleziona"},new[]{3},"Seleziona i prodotti effettivamente utilizzati.");BuildGrid("Schede",new[]{"Seleziona","Nome file Word","Ordine","Descrizione lavorazione"},new[]{0},"Seleziona e ordina le lavorazioni previste. Doppio clic sul nome file per sceglierlo dalla cartella.",true);
         BuildGrid("Rubrica_PERSONALE",new[]{"Nome e cognome","Telefono","Email"},Array.Empty<int>(),"Anagrafica e recapiti del personale aziendale.");BuildGrid("Rubrica_SUB",new[]{"Ragione sociale","Indirizzo","CAP e città","Telefono","Email","Partita IVA","Datore di lavoro","RSPP","Medico competente","RLS"},Array.Empty<int>(),"Anagrafica delle imprese subappaltatrici.");
         BuildRolesPage();Populate();ShowPage("Dati_Cantiere");FitBars();
         Shown+=(s,e)=>{var notes=model.MigrationNotes.Concat(catalog.MigrationNotes).Distinct().ToList();if(notes.Count>0)MessageBox.Show(this,string.Join("\n",notes),"Verifica migrazione personale",MessageBoxButtons.OK,MessageBoxIcon.Warning);};
@@ -354,7 +354,7 @@ internal sealed partial class MainForm:Form
     }
     void ToggleRubric(){
         if(rubricOpen){if(IsRubric(active))ShowPage(lastOperational);else SetRubricOpen(false);}
-        else SetRubricOpen(true);
+        else ShowPage("Rubrica_PERSONALE");
     }
     void ShowPage(string name){
         if(active==name)return;
@@ -466,23 +466,27 @@ internal sealed partial class MainForm:Form
         finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
     void ShowLogoSettings(){
-        using var dialog=new Form{Text="Logo aziendale",StartPosition=FormStartPosition.CenterParent,Size=new Size(650,460),MinimumSize=new Size(570,420),BackColor=Bg,Font=Font,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false};
+        var area=Screen.FromControl(this).WorkingArea;
+        using var dialog=new Form{AutoScaleMode=AutoScaleMode.None,Text="Logo aziendale",StartPosition=FormStartPosition.CenterParent,Size=new Size(Math.Min(area.Width-24,Math.Max(720,Font.Height*35)),Math.Min(area.Height-24,Math.Max(540,Font.Height*24))),MinimumSize=new Size(Math.Min(area.Width-24,Math.Max(520,Font.Height*23)),Math.Min(area.Height-24,Math.Max(440,Font.Height*19))),BackColor=Bg,Font=Font,ShowInTaskbar=false,MinimizeBox=false};
         var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(18),BackColor=Bg};
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute,42));body.RowStyles.Add(new RowStyle(SizeType.Absolute,78));
-        body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.Absolute,34));body.RowStyles.Add(new RowStyle(SizeType.Absolute,64));dialog.Controls.Add(body);
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(42,Font.Height+20)));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(112,2*(Font.Height+26))));dialog.Controls.Add(body);
         body.Controls.Add(new Label{Text="Logo aziendale",Dock=DockStyle.Fill,ForeColor=Navy,Font=new Font("Segoe UI",15,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft},0,0);
-        body.Controls.Add(new Label{Text="Formati: PNG, JPG, JPEG. Dimensione consigliata: 320 × 110 px (o multipli, es. 640 × 220). Il logo viene adattato automaticamente senza deformazioni o ritagli. Per la trasparenza scegli PNG.",Dock=DockStyle.Fill,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft},0,1);
+        var guidance=new Label{Text="Formati: PNG, JPG, JPEG. Dimensione consigliata: 320 × 110 px (o multipli, es. 640 × 220). Il logo viene adattato senza deformazioni o ritagli. Per la trasparenza scegli PNG.",AutoSize=true,Dock=DockStyle.Fill,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(3,4,3,8)};body.Controls.Add(guidance,0,1);
         var frame=new RoundedPanel{Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(12),Margin=new Padding(0,4,0,4)};body.Controls.Add(frame,0,2);
         var preview=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.Transparent};frame.Controls.Add(preview);
         void FitPreview(){int w=Math.Min(LogoWidth,Math.Max(0,frame.ClientSize.Width-24)),h=Math.Min(LogoHeight,Math.Max(0,frame.ClientSize.Height-24));preview.SetBounds((frame.ClientSize.Width-w)/2,(frame.ClientSize.Height-h)/2,w,h);}
         frame.Resize+=(s,e)=>FitPreview();FitPreview();
-        var info=new Label{Dock=DockStyle.Fill,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft};body.Controls.Add(info,0,3);
+        var info=new Label{AutoSize=true,Dock=DockStyle.Fill,ForeColor=Navy,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(3,5,3,8)};body.Controls.Add(info,0,3);
+        void FitText(){int w=Math.Max(100,body.ClientSize.Width-body.Padding.Horizontal-12);guidance.MaximumSize=new Size(w,0);info.MaximumSize=new Size(w,0);}
+        body.SizeChanged+=(s,e)=>FitText();dialog.Shown+=(s,e)=>FitText();FitText();
         Image? candidate=logoImage==null?null:new Bitmap(logoImage);
         bool edited=false;
         void UpdatePreview(){preview.Image=candidate;info.Text=candidate==null?"Nessun logo impostato.":$"Anteprima: area massima {LogoWidth} × {LogoHeight} px — proporzioni originali.";}
         UpdatePreview();
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=Padding.Empty,Padding=new Padding(0,4,0,0)};body.Controls.Add(actions,0,4);
+        var actions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Margin=Padding.Empty,Padding=new Padding(0,4,0,0)};
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));actions.RowStyles.Add(new RowStyle(SizeType.Percent,50));actions.RowStyles.Add(new RowStyle(SizeType.Percent,50));body.Controls.Add(actions,0,4);
         AddButton(actions,"Carica logo",()=>{
             using var picker=new OpenFileDialog{Title="Seleziona il logo aziendale",Filter="Immagini PNG e JPEG (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",InitialDirectory=layout.Root,CheckFileExists=true};
             if(picker.ShowDialog(dialog)!=DialogResult.OK)return;
@@ -494,6 +498,7 @@ internal sealed partial class MainForm:Form
             dialog.DialogResult=DialogResult.OK;dialog.Close();
         },true,height:42);
         var cancel=AddButton(actions,"Annulla",()=>dialog.Close(),height:42);dialog.CancelButton=cancel;
+        for(int i=0;i<actions.Controls.Count;i++){var button=actions.Controls[i];actions.SetCellPosition(button,new TableLayoutPanelCellPosition(i%2,i/2));button.Dock=DockStyle.Fill;button.MinimumSize=Size.Empty;}
         try{dialog.ShowDialog(this);}finally{preview.Image=null;candidate?.Dispose();}
     }
     static Bitmap ToolbarIcon(string icon,Color color){
@@ -514,7 +519,7 @@ internal sealed partial class MainForm:Form
             case "folder":g.DrawLines(pen,new[]{new Point(2,16),new Point(2,4),new Point(8,4),new Point(10,7),new Point(18,7),new Point(18,9)});g.DrawPolygon(pen,new[]{new Point(2,16),new Point(5,9),new Point(19,9),new Point(16,16)});break;
         }return image;
     }
-    RoundedButton AddButton(FlowLayoutPanel p,string name,Action action,bool primary=false,string icon="",int height=60){
+    RoundedButton AddButton(Control p,string name,Action action,bool primary=false,string icon="",int height=60){
         var b=new RoundedButton{Text=name,AutoSize=false,Height=Math.Max(height,Font.Height+16),Width=TextRenderer.MeasureText(name,Font).Width+40+(icon.Length>0?24:0),Font=Font,BackColor=primary?Teal:Color.White,ForeColor=primary?Color.White:Navy,Margin=new Padding(4)};
         b.FlatAppearance.BorderColor=Color.FromArgb(123,171,188);
         if(icon.Length>0){b.Image=ToolbarIcon(icon,b.ForeColor);b.TextImageRelation=TextImageRelation.ImageBeforeText;b.ImageAlign=ContentAlignment.MiddleLeft;b.TextAlign=ContentAlignment.MiddleCenter;}

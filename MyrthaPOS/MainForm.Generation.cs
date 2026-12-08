@@ -20,7 +20,7 @@ internal sealed partial class MainForm
             var completion=new System.Threading.Tasks.TaskCompletionSource<string>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             var worker=new Thread(()=>{try{completion.SetResult(DescriptionWord.Preview(snapshot,layout,section));}catch(Exception ex){completion.SetException(ex);}}){IsBackground=true};worker.SetApartmentState(ApartmentState.STA);worker.Start();
             string path=await completion.Task;status.Text="Anteprima Word pronta";Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
-        }catch(Exception ex){status.Text="Anteprima Word non riuscita";Error("Anteprima Word: "+ex.Message);}finally{previewRunning=false;}
+        }catch(Exception ex){status.Text="Anteprima Word non riuscita";Error(WordDiagnostics.Report(layout,"Anteprima Word",ex));}finally{previewRunning=false;}
     }
     // Controllo leggero della bozza in memoria, senza leggere Word o scrivere sulla USB.
     void RefreshValidationIndicators(){
@@ -119,7 +119,7 @@ internal sealed partial class MainForm
         };
         generating=true;timer.Stop();status.Text="Generazione POS in corso…";
         try{dialog.ShowDialog(this);}finally{animation.Stop();generating=false;timer.Start();}
-        if(failure!=null){status.Text="Generazione POS non riuscita";throw new InvalidOperationException(failure.Message,failure);}
+        if(failure!=null){status.Text="Generazione POS non riuscita";throw new InvalidOperationException(WordDiagnostics.Report(layout,"Generazione POS",failure),failure);}
         return output??throw new InvalidOperationException("Il documento Word non è stato generato.");
     }
 }
