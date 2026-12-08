@@ -76,7 +76,7 @@ internal sealed partial class MainForm
             int expandedHeight=(index==0?3*rowHeight+slotHeight:index==2?5*rowHeight:rowCount*slotHeight)+sectionExtra;
             var card=new RoundedPanel{Dock=DockStyle.Fill,Radius=12,Margin=new Padding(3,3,3,10),Padding=new Padding(2),BackColor=Color.White};stack.Controls.Add(card,0,index);
             if(index==0){siteRightCard=card;card.SizeChanged+=(s,e)=>FitLogo();card.LocationChanged+=(s,e)=>FitLogo();}
-            var title=new Button{Text="▾   "+group.Item1,Dock=DockStyle.Top,Height=titleHeight,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,BackColor=UiTheme.Selection,ForeColor=Navy,Font=UiTheme.Font(13,FontStyle.Bold),Padding=new Padding(12,0,8,0),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand};
+            var title=new RoundedButton{Text="▾   "+group.Item1,Dock=DockStyle.Top,Height=titleHeight,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,BackColor=UiTheme.Selection,ForeColor=Navy,Font=UiTheme.Font(13,FontStyle.Bold),Padding=new Padding(12,0,8,0),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand};
             title.FlatAppearance.BorderSize=0;title.FlatAppearance.MouseOverBackColor=Color.FromArgb(207,227,235);
             if(index==3){
                 // Il checkbox rimane visibile anche quando la sezione è chiusa; non propaga il clic al titolo.
@@ -129,7 +129,7 @@ internal sealed partial class MainForm
                 control.Anchor=AnchorStyles.Top|AnchorStyles.Left;control.Margin=Padding.Empty;
                 Button? calendarButton=null;
                 if((key is "DATA" or "I_LAV" or "F_LAV")&&control is TextBox dateEditor){
-                    calendarButton=new Button{Text="",Image=ToolbarIcon("calendar",Teal),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=Teal,Cursor=Cursors.Hand,AccessibleName="Apri calendario: "+Labels[i],Margin=Padding.Empty};
+                    calendarButton=new RoundedButton{Text="",Image=ToolbarIcon("calendar",Teal),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=Teal,Cursor=Cursors.Hand,AccessibleName="Apri calendario: "+Labels[i],Margin=Padding.Empty};
                     calendarButton.FlatAppearance.BorderSize=0;calendarButton.FlatAppearance.MouseOverBackColor=Bg;
                     var dateIcon=calendarButton.Image;calendarButton.Disposed+=(s,e)=>dateIcon?.Dispose();
                     if(key=="F_LAV")endDateButton=calendarButton;

@@ -9,10 +9,11 @@ internal sealed class DescriptionEditor : UserControl
     readonly Func<PosData> get; readonly Action changed; readonly Func<int> subCount; readonly Func<string[]> subNames; readonly Action<int> preview; readonly Action openSubs;
     readonly TableLayoutPanel tabs=new(){Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
     readonly Button[] sectionButtons=new Button[3];
-    DescriptionBlock? lastThumbBlock;
     int section;
-    readonly DataGridView grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,MultiSelect=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,BackgroundColor=Color.White,BorderStyle=BorderStyle.None};
-    readonly FlowLayoutPanel commands=new(){Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true,Padding=new Padding(2),BackColor=UiTheme.Background};
+    readonly DataGridView grid=new(){Dock=DockStyle.Fill,ReadOnly=true,ShowCellToolTips=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,MultiSelect=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,BackgroundColor=Color.White,BorderStyle=BorderStyle.None};
+    readonly TableLayoutPanel commands=new(){Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty,BackColor=UiTheme.Background};
+    readonly FlowLayoutPanel insertCommands=CommandGroup(),editCommands=CommandGroup(),previewCommands=CommandGroup();
+    static FlowLayoutPanel CommandGroup()=>new(){Dock=DockStyle.Fill,WrapContents=true,Margin=Padding.Empty,Padding=new Padding(2),BackColor=UiTheme.Background};
     readonly Panel activityPanel=new(){Dock=DockStyle.Fill,BackColor=Color.White,Padding=new Padding(8)};
     readonly Label declarationLabel=new(){Dock=DockStyle.Top,AutoSize=true,ForeColor=UiTheme.Navy};
     readonly TextBox activityEditor=new(){Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,WordWrap=true};
@@ -20,44 +21,86 @@ internal sealed class DescriptionEditor : UserControl
     readonly ComboBox mode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=390};
     readonly Label subStatus=new(){AutoSize=true,MaximumSize=new Size(780,0),Margin=new Padding(8,8,8,4)};
     readonly Label info=new(){Dock=DockStyle.Bottom,Height=40,TextAlign=ContentAlignment.MiddleLeft,ForeColor=UiTheme.Navy};
-    readonly PictureBox thumbnail=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White};
-    readonly Label detail=new(){Dock=DockStyle.Bottom,Height=54,TextAlign=ContentAlignment.MiddleCenter,ForeColor=UiTheme.Navy};
-    readonly Panel detailPanel=new(){Dock=DockStyle.Right,Width=250,Padding=new Padding(10),BackColor=UiTheme.Alternate};
     Button edit,up,down,delete,image,pair,multi;
     bool loading;
+    Action? fitLayout;
     int Section=>section;
     List<DescriptionBlock> Blocks=>get().Description.Blocks(Section);
     int Selected=>grid.CurrentRow?.Index??-1;
-    internal static Button Cmd(string text,Action action,bool primary=false){var b=new Button{Text=text,AutoSize=true,Height=42,MinimumSize=new Size(44,42),AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(8,0,8,0),FlatStyle=FlatStyle.Flat,BackColor=primary?UiTheme.Teal:Color.White,ForeColor=primary?Color.White:UiTheme.Navy,Margin=new Padding(3),UseVisualStyleBackColor=false};b.FlatAppearance.BorderColor=Color.FromArgb(181,197,206);b.Click+=(s,e)=>action();return b;}
-    Button Add(string name,Action action,bool primary=false){var b=Cmd(name,action,primary);commands.Controls.Add(b);return b;}
+    internal static Button Cmd(string text,Action action,bool primary=false){
+        var b=new RoundedButton{Text=text,AutoSize=true,Height=42,MinimumSize=new Size(44,42),AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(9,3,9,3),BackColor=primary?UiTheme.Teal:Color.White,ForeColor=primary?Color.White:UiTheme.Navy,Margin=new Padding(3),AccessibleName=text};
+        b.Click+=(sender,e)=>action();return b;
+    }
+    Button Add(FlowLayoutPanel group,string name,Action action,bool primary=false){var b=Cmd(name,action,primary);group.Controls.Add(b);return b;}
+    static string TypeLabel(DescriptionBlock b)=>b.Kind switch{
+        "text"=>"¶  Testo","heading"=>"T  Sottotitolo","image"=>"▧  Immagine · "+b.Width+" cm","pair"=>"▥  Due immagini · "+b.Ratio,"break"=>"↵  Interruzione pagina",_=>b.Kind};
+    void FitTypeColumn(){
+        if(grid.Columns.Count==0)return;
+        var labels=new[]{"Tipo","¶  Testo","T  Sottotitolo","▧  Immagine · 8 cm","▧  Immagine · 12 cm","▧  Immagine · 16 cm","▥  Due immagini · 16:9","▥  Due immagini · 4:3","▥  Due immagini · 1:1","↵  Interruzione pagina"};
+        int width=labels.Max(t=>TextRenderer.MeasureText(t,grid.Font).Width)+grid.DefaultCellStyle.Padding.Horizontal+(int)Math.Ceiling(24*grid.DeviceDpi/96f);
+        int min=(int)Math.Ceiling(190*grid.DeviceDpi/96f);
+        grid.Columns[0].MinimumWidth=Math.Max(min,width);grid.Columns[0].Width=grid.Columns[0].MinimumWidth;
+    }
     public DescriptionEditor(Func<PosData> get,Action changed,Func<int> subCount,Func<string[]> subNames,Action<int> preview,Action openSubs){
         this.get=get;this.changed=changed;this.subCount=subCount;this.subNames=subNames;this.preview=preview;this.openSubs=openSubs;
         Dock=DockStyle.Fill;Font=UiTheme.Font(12);BackColor=UiTheme.Background;
         // Tre intestazioni senza numeri; dimensionamento omogeneo e testo su più righe.
         tabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,29));tabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,46));tabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
-        for(int i=0;i<3;i++){int index=i;var button=Cmd(DescriptionRules.Titles[i],()=>{section=index;RefreshData();});button.AutoSize=false;button.Dock=DockStyle.Fill;button.Padding=new Padding(3);button.Font=UiTheme.Font(12,FontStyle.Bold);sectionButtons[i]=button;tabs.Controls.Add(button,i,0);}
-        UiTheme.StyleGrid(grid);grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Tipo",Width=140,SortMode=DataGridViewColumnSortMode.NotSortable});grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Contenuto",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=180,SortMode=DataGridViewColumnSortMode.NotSortable});
+        for(int i=0;i<3;i++){int index=i;var button=Cmd(DescriptionRules.Titles[i],()=>{section=index;RefreshData();});button.AutoSize=false;((RoundedButton)button).WrapText=true;button.Dock=DockStyle.Fill;button.Padding=new Padding(3);button.Font=UiTheme.Font(12,FontStyle.Bold);sectionButtons[i]=button;tabs.Controls.Add(button,i,0);}
+        UiTheme.StyleGrid(grid);grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Tipo",AutoSizeMode=DataGridViewAutoSizeColumnMode.None,Width=220,SortMode=DataGridViewColumnSortMode.NotSortable});grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Contenuto",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=180,SortMode=DataGridViewColumnSortMode.NotSortable});
+        FitTypeColumn();grid.HandleCreated+=(s,e)=>FitTypeColumn();grid.FontChanged+=(s,e)=>FitTypeColumn();grid.DpiChangedAfterParent+=(s,e)=>FitTypeColumn();
         grid.CellDoubleClick+=(s,e)=>{if(e.RowIndex>=0)Edit();};grid.SelectionChanged+=(s,e)=>Selection();
-        Add("+ Testo",()=>AddBlock("text"),true);Add("+ Sottotitolo",()=>AddBlock("heading"));image=Add("+ Immagine",()=>AddBlock("image"));pair=Add("+ Due immagini",()=>AddBlock("pair"));multi=Add("+ Più file",Multi);Add("+ Interruzione pagina",()=>AddBlock("break"));edit=Add("Modifica",Edit);up=Add("↑ Su",()=>MoveBlock(-1));down=Add("↓ Giù",()=>MoveBlock(1));delete=Add("Elimina",Delete);Add("Anteprima rapida",ShowQuickPreview);Add("Anteprima Word",()=>preview(Section));
+        commands.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));commands.RowStyles.Add(new RowStyle(SizeType.Absolute,52));commands.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
+        Add(insertCommands,"+ Testo",()=>AddBlock("text"),true);Add(insertCommands,"+ Sottotitolo",()=>AddBlock("heading"));image=Add(insertCommands,"+ Immagine",()=>AddBlock("image"));pair=Add(insertCommands,"+ Due immagini",()=>AddBlock("pair"));multi=Add(insertCommands,"+ Più file",Multi);Add(insertCommands,"+ Interruzione pagina",()=>AddBlock("break"));
+        edit=Add(editCommands,"Modifica",Edit);up=Add(editCommands,"↑ Su",()=>MoveBlock(-1));down=Add(editCommands,"↓ Giù",()=>MoveBlock(1));delete=Add(editCommands,"Elimina",Delete);
+        previewCommands.FlowDirection=FlowDirection.RightToLeft;Add(previewCommands,"Anteprima Word",()=>preview(Section));Add(previewCommands,"Anteprima rapida",ShowQuickPreview);
+        var actionRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,300));actionRow.RowStyles.Add(new RowStyle(SizeType.Percent,100));actionRow.Controls.Add(editCommands,0,0);actionRow.Controls.Add(previewCommands,1,0);
+        commands.Controls.Add(insertCommands,0,0);commands.Controls.Add(actionRow,0,1);
         mode.Items.AddRange(new object[]{"Seleziona modalità…",DescriptionRules.Modes[0],DescriptionRules.Modes[1],DescriptionRules.Modes[2]});mode.SelectedIndexChanged+=(s,e)=>{if(loading)return;get().Description.SubMode=mode.SelectedIndex switch{1=>"none",2=>"partial",3=>"total",_=>""};changed();UpdateInfo();UpdateSubView();};
         subPanel.Controls.Add(new Label{Text="Modalità di subappalto",AutoSize=true,Margin=new Padding(5,9,5,5)});subPanel.Controls.Add(mode);subPanel.Controls.Add(Cmd("Apri Subappaltatori",openSubs));subPanel.Controls.Add(Cmd("Anteprima rapida",ShowQuickPreview));subPanel.Controls.Add(Cmd("Anteprima Word",()=>preview(Section)));
-        detailPanel.Controls.Add(thumbnail);detailPanel.Controls.Add(detail);detail.BringToFront();
-        var content=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};content.Controls.Add(grid);content.Controls.Add(detailPanel);grid.BringToFront();
+        var content=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};content.Controls.Add(grid);grid.BringToFront();
         var activityLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4};activityLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));activityLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));activityLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         declarationLabel.Dock=DockStyle.Fill;activityLayout.Controls.Add(declarationLabel,0,0);activityLayout.Controls.Add(new Label{Text="Descrizione delle attività subappaltate *",AutoSize=true,Margin=new Padding(3,10,3,5)},0,1);activityLayout.Controls.Add(activityEditor,0,2);subStatus.Dock=DockStyle.Fill;activityLayout.Controls.Add(subStatus,0,3);activityPanel.Controls.Add(activityLayout);content.Controls.Add(activityPanel);
         activityEditor.TextChanged+=(s,e)=>{if(loading||Section!=2)return;var text=activityEditor.Text;get().Description.Subcontract=string.IsNullOrWhiteSpace(text)?new():new(){new(){Kind="text",Text=text}};changed();};
-        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Margin=Padding.Empty,Padding=Padding.Empty};shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,62));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Margin=Padding.Empty,Padding=Padding.Empty};shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,62));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,104));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
         subPanel.Dock=DockStyle.Fill;commands.Dock=DockStyle.Fill;info.Dock=DockStyle.Fill;tabs.Dock=DockStyle.Fill;shell.Controls.Add(tabs,0,0);shell.Controls.Add(subPanel,0,1);shell.Controls.Add(commands,0,2);shell.Controls.Add(content,0,3);shell.Controls.Add(info,0,4);Controls.Add(shell);
-        Resize+=(s,e)=>detailPanel.Visible=Section!=2&&ClientSize.Width>=850;detailPanel.Visible=Section!=2&&ClientSize.Width>=850;
+        // Measure the command rows at their actual available width. No overlap when buttons wrap.
+        bool fitting=false;
+        int GroupWidth(FlowLayoutPanel group)=>group.Padding.Horizontal+group.Controls.Cast<Control>().Sum(c=>Math.Max(c.MinimumSize.Width,c.GetPreferredSize(Size.Empty).Width)+c.Margin.Horizontal);
+        int GroupHeight(FlowLayoutPanel group,int width){
+            int available=Math.Max(1,width-group.Padding.Horizontal),used=0,lineHeight=0,total=group.Padding.Vertical;
+            foreach(Control c in group.Controls){var preferred=c.GetPreferredSize(Size.Empty);int w=Math.Max(c.MinimumSize.Width,preferred.Width)+c.Margin.Horizontal,h=Math.Max(c.MinimumSize.Height,preferred.Height)+c.Margin.Vertical;
+                if(used>0&&used+w>available){total+=lineHeight;used=0;lineHeight=0;}used+=w;lineHeight=Math.Max(lineHeight,h);
+            }return total+lineHeight+4;
+        }
+        void FitLayout(){
+            if(fitting||shell.ClientSize.Width<200)return;fitting=true;try{
+                int width=shell.ClientSize.Width;int height=62;
+                for(int i=0;i<sectionButtons.Length;i++){var button=sectionButtons[i];int w=Math.Max(1,(int)(width*tabs.ColumnStyles[i].Width/100)-button.Margin.Horizontal-button.Padding.Horizontal-12);int measured=TextRenderer.MeasureText(button.Text,button.Font,new Size(w,0),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;height=Math.Max(height,measured+button.Margin.Vertical+16);}
+                int previewWidth=GroupWidth(previewCommands)+8;
+                if(GroupWidth(editCommands)+previewWidth>width)previewWidth=(int)(width*.45);
+                previewWidth=Math.Clamp(previewWidth,1,width-1);
+                int first=GroupHeight(insertCommands,width),second=Math.Max(GroupHeight(editCommands,width-previewWidth),GroupHeight(previewCommands,previewWidth));
+                if(shell.RowStyles[0].Height!=height)shell.RowStyles[0].Height=height;
+                if(actionRow.ColumnStyles[1].Width!=previewWidth)actionRow.ColumnStyles[1].Width=previewWidth;
+                if(commands.RowStyles[0].Height!=first)commands.RowStyles[0].Height=first;
+                if(commands.RowStyles[1].Height!=second)commands.RowStyles[1].Height=second;
+                int toolbarHeight=Section==2?0:first+second;if(shell.RowStyles[2].Height!=toolbarHeight)shell.RowStyles[2].Height=toolbarHeight;
+            }finally{fitting=false;}
+        }
+        shell.SizeChanged+=(s,e)=>FitLayout();HandleCreated+=(s,e)=>FitLayout();VisibleChanged+=(s,e)=>FitLayout();commands.VisibleChanged+=(s,e)=>FitLayout();FontChanged+=(s,e)=>FitLayout();DpiChangedAfterParent+=(s,e)=>FitLayout();
+        // RefreshData can change section while the parent is hidden; update the row explicitly too.
+        fitLayout=FitLayout;
         RefreshData();
     }
     void ShowQuickPreview(){try{QuickDescriptionPreview.Show(this,get(),Section,subNames());}catch(Exception ex){MessageBox.Show(this,ex.Message,"Anteprima rapida",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
     public void GoTo(string key){int index=Array.IndexOf(DescriptionRules.Keys,key);if(index>=0)section=index;RefreshData();}
-    public void RefreshData(int select=-1){loading=true;try{grid.Rows.Clear();for(int i=0;i<3;i++){sectionButtons[i].BackColor=i==Section?UiTheme.Teal:Color.White;sectionButtons[i].ForeColor=i==Section?Color.White:UiTheme.Navy;}foreach(var b in Blocks){string summary=b.Summary;grid.Rows.Add(b.Kind switch{"text"=>"Testo","heading"=>"Sottotitolo","image"=>"Immagine · "+b.Width+" cm","pair"=>"Due immagini · "+b.Ratio,"break"=>"Interruzione",_=>b.Kind},summary.Length>220?summary[..220]+"…":summary);}if(grid.Rows.Count>0)grid.CurrentCell=grid.Rows[Math.Clamp(select,0,grid.Rows.Count-1)].Cells[0];mode.SelectedIndex=get().Description.SubMode switch{"none"=>1,"partial"=>2,"total"=>3,_=>0};subPanel.Visible=Section==2;commands.Visible=Section!=2;image.Visible=pair.Visible=multi.Visible=Section!=2;
-        if(Section==2){var old=Blocks.Where(b=>b.Kind is "text" or "heading").ToList();activityEditor.Text=string.Join("\n\n",old.Select(b=>b.Text));}UpdateSubView();}finally{loading=false;}Selection();UpdateInfo();}
-    void UpdateSubView(){bool sub=Section==2;activityPanel.Visible=sub;grid.Visible=!sub;detailPanel.Visible=!sub&&ClientSize.Width>=850;if(sub){activityPanel.BringToFront();string m=get().Description.SubMode;declarationLabel.Text=DescriptionRules.Declaration(m);activityEditor.Enabled=m is "partial" or "total";activityEditor.Visible=activityEditor.Enabled;activityEditor.Parent!.Controls[1].Visible=activityEditor.Enabled;}}
+    public void RefreshData(int select=-1){loading=true;try{grid.Rows.Clear();for(int i=0;i<3;i++){sectionButtons[i].BackColor=i==Section?UiTheme.Teal:Color.White;sectionButtons[i].ForeColor=i==Section?Color.White:UiTheme.Navy;}if(Section!=2)foreach(var b in Blocks){string summary=b.Summary;string visible=(b.Kind is "text" or "heading")&&summary.Length>280?summary[..280]+"…":summary;int row=grid.Rows.Add(TypeLabel(b),visible);grid.Rows[row].Cells[1].ToolTipText=b.Kind is "text" or "heading"?b.Text:summary;}if(grid.Rows.Count>0)grid.CurrentCell=grid.Rows[Math.Clamp(select,0,grid.Rows.Count-1)].Cells[0];mode.SelectedIndex=get().Description.SubMode switch{"none"=>1,"partial"=>2,"total"=>3,_=>0};subPanel.Visible=Section==2;commands.Visible=Section!=2;image.Visible=pair.Visible=multi.Visible=Section!=2;
+        if(Section==2){var old=Blocks.Where(b=>b.Kind is "text" or "heading").ToList();activityEditor.Text=string.Join("\n\n",old.Select(b=>b.Text));}UpdateSubView();}finally{loading=false;}fitLayout?.Invoke();Selection();UpdateInfo();}
+    void UpdateSubView(){bool sub=Section==2;activityPanel.Visible=sub;grid.Visible=!sub;if(sub){activityPanel.BringToFront();string m=get().Description.SubMode;declarationLabel.Text=DescriptionRules.Declaration(m);activityEditor.Enabled=m is "partial" or "total";activityEditor.Visible=activityEditor.Enabled;activityEditor.Parent!.Controls[1].Visible=activityEditor.Enabled;}}
     void UpdateInfo(){int images=Blocks.Sum(b=>b.Images.Count);info.Text=Section==2?"Le imprese provengono dalla scheda Subappaltatori; il testo descrive solo le attività affidate.":$"{Blocks.Count} blocchi · {images} immagini   |   Doppio clic per modificare; i nuovi blocchi seguono la riga selezionata.";string[] names=subNames();subStatus.Text=$"{subCount()} imprese dichiarate"+(names.Length>0?": "+string.Join(", ",names):"");bool conflict=(get().Description.SubMode=="none"&&subCount()>0)||((get().Description.SubMode is "partial" or "total")&&subCount()==0);subStatus.ForeColor=conflict?Color.Firebrick:UiTheme.Navy;subStatus.Visible=Section==2&&(get().Description.SubMode!="none"||conflict);if(conflict)subStatus.Text+=" · Verifica la coerenza con la dichiarazione.";}
-    void Selection(){if(loading||edit==null)return;int n=Selected;bool valid=n>=0&&n<Blocks.Count;edit.Enabled=valid&&Blocks[n].Kind!="break";delete.Enabled=valid;up.Enabled=valid&&n>0;down.Enabled=valid&&n<Blocks.Count-1;var current=valid?Blocks[n]:null;if(ReferenceEquals(lastThumbBlock,current))return;lastThumbBlock=current;var previous=thumbnail.Image;thumbnail.Image=null;previous?.Dispose();detail.Text="Seleziona un blocco";if(!valid)return;var b=Blocks[n];detail.Text=b.Kind is "image" or "pair"?string.Join("\n",b.Images.Select(x=>x.Caption.Length==0?x.Name:x.Caption)):b.Summary;if(b.Images.Count>0)try{if(b.Images.Count==1)thumbnail.Image=b.Images[0].Thumbnail(500,350);else{using var a=b.Images[0].Thumbnail(500,350);using var c=b.Images[1].Thumbnail(500,350);var canvas=new Bitmap(500,250);using var g=Graphics.FromImage(canvas);g.Clear(Color.White);DrawFit(g,a,new Rectangle(0,0,235,250));DrawFit(g,c,new Rectangle(265,0,235,250));thumbnail.Image=canvas;}}catch{detail.Text="Immagine non leggibile";}}
+    void Selection(){if(loading||edit==null)return;int n=Selected;bool valid=Section!=2&&n>=0&&n<Blocks.Count;edit.Enabled=valid&&Blocks[n].Kind!="break";delete.Enabled=valid;up.Enabled=valid&&n>0;down.Enabled=valid&&n<Blocks.Count-1;}
+    // Shared by DescriptionWord when building proportional image frames.
     internal static void DrawFit(Graphics g,Image image,Rectangle rect){var fit=DescriptionRules.Fit(image.Width,image.Height,rect.Width,rect.Height);g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;g.DrawImage(image,new RectangleF(rect.X+(rect.Width-(float)fit.Width)/2,rect.Y+(rect.Height-(float)fit.Height)/2,(float)fit.Width,(float)fit.Height));}
     void Insert(IEnumerable<DescriptionBlock> blocks){int at=Selected<0?Blocks.Count:Selected+1;var values=blocks.ToList();Blocks.InsertRange(at,values);changed();RefreshData(at+values.Count-1);}
     void AddBlock(string kind){var b=new DescriptionBlock{Kind=kind,Width=Section==0?16:12};if(kind=="break"||EditDialog(b))Insert(new[]{b});}
@@ -66,7 +109,6 @@ internal sealed class DescriptionEditor : UserControl
     void Delete(){int i=Selected;if(i<0||i>=Blocks.Count)return;if(MessageBox.Show(this,"Rimuovere il blocco dalla bozza? I file originali e i POS archiviati rimarranno invariati.","Rimuovi blocco",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;Blocks.RemoveAt(i);changed();RefreshData(i);}
     void Multi(){using var f=new OpenFileDialog{Multiselect=true,Filter="Immagini (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png"};if(f.ShowDialog(this)!=DialogResult.OK)return;try{var b=f.FileNames.Select(p=>new DescriptionBlock{Kind="image",Width=Section==0?16:12,Images=new(){DescriptionImage.FromFile(p)}}).ToList();Insert(b);}catch(Exception ex){MessageBox.Show(this,ex.Message,"Immagini",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
     bool EditDialog(DescriptionBlock b){try{using var d=new BlockDialog(b,DeviceDpi);return d.ShowDialog(this)==DialogResult.OK;}catch(Exception ex){MessageBox.Show(this,ex.Message,"Editor",MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}}
-    protected override void Dispose(bool disposing){if(disposing){var img=thumbnail.Image;thumbnail.Image=null;img?.Dispose();}base.Dispose(disposing);}
 }
 internal sealed class BlockDialog:Form
 {

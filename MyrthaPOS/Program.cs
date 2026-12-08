@@ -208,7 +208,7 @@ internal sealed partial class MainForm:Form
     static readonly Color Navy=UiTheme.Navy,Teal=UiTheme.Teal,Bg=UiTheme.Background;
     static readonly string[] Labels={"Nome cantiere","Via / indirizzo","CAP e città","Data POS","Revisione","Direttore tecnico di cantiere","Telefono DT","Email DT","Capocantiere","Telefono CC","Email CC","Committente","RUP / Resp. Lav.","Indirizzo RUP/RL","Telefono RUP/RL","Email RUP/RL","CSP","Partita IVA CSP","Indirizzo CSP","Email CSP","Telefono CSP","CSE","Partita IVA CSE","Indirizzo CSE","Email CSE","Telefono CSE","Importo lavori (€)","Oneri sicurezza (€)","Inizio lavori","Durata presunta (gg)","Fine lavori","Num. max lavoratori","Descrizione revisione"};
     public MainForm(){// Dimensioni esplicite: evita la doppia riscalatura delle righe annidate.
-        AutoScaleMode=AutoScaleMode.None;Text="MyrthaPOS | Generatore di piani operativi di sicurezza";
+        AutoScaleMode=AutoScaleMode.None;Text="MyrthaPOS | Editor di piani operativi di sicurezza per il settore piscine";
         var workArea=Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         MinimumSize=new Size(Math.Min(850,workArea.Width),Math.Min(680,workArea.Height));
         Size=new Size(Math.Min(1360,workArea.Width),Math.Min(900,workArea.Height));
@@ -237,8 +237,8 @@ internal sealed partial class MainForm:Form
         var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,BackColor=Navy,Margin=Padding.Empty,Padding=new Padding(18,0,16,0)};
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var heading=new Label{AutoSize=true,Anchor=AnchorStyles.Left,Text="MyrthaPOS |",ForeColor=Color.White,Font=UiTheme.Font(22,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,8,0),UseMnemonic=false};
-        var headingDetails=new Label{Dock=DockStyle.Fill,Text="Generatore di piani operativi di sicurezza",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
-        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.9",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
+        var headingDetails=new Label{Dock=DockStyle.Fill,Text="Editor di piani operativi di sicurezza per il settore piscine",ForeColor=Color.White,Font=new Font("Segoe UI",13),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=false,UseMnemonic=false,Margin=Padding.Empty};
+        var version=new Label{AutoSize=true,Anchor=AnchorStyles.Right,Text="BETA 0.9 · FIX 3",ForeColor=Color.FromArgb(198,213,225),TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};
         header.Controls.Add(heading,0,0);header.Controls.Add(headingDetails,1,0);header.Controls.Add(version,2,0);shell.Controls.Add(header,0,0);shell.SetColumnSpan(header,2);
         // Due righe misurate sul testo reale: niente sovrapposizioni con la barra dei comandi.
         var hero=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(18,12,10,12),Margin=Padding.Empty,BackColor=Bg};
@@ -256,7 +256,7 @@ internal sealed partial class MainForm:Form
         shell.Controls.Add(nav,0,3);shell.SetColumnSpan(nav,2);shell.Controls.Add(rubricNav,0,4);shell.SetColumnSpan(rubricNav,2);shell.Controls.Add(host,0,5);shell.SetColumnSpan(host,2);
         var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty,Padding=new Padding(14,4,14,4),BackColor=UiTheme.Selection,ForeColor=Navy};
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.9",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
+        footer.Controls.Add(status,0,0);var footerVersion=new Label{Text="MyrthaPOS Beta 0.9 – FIX 3",Font=new Font("Segoe UI",10,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Right,TextAlign=ContentAlignment.MiddleRight,Margin=new Padding(12,0,0,0)};footer.Controls.Add(footerVersion,1,0);shell.Controls.Add(footer,0,6);shell.SetColumnSpan(footer,2);
         bool sizing=false;
         var normalHeading=heading.Font;var normalDescription=headingDetails.Font;var normalName=projectName.Font;var normalDetails=projectDetails.Font;var normalVersion=version.Font;var normalFooter=footerVersion.Font;
         var normalTabFont=UiTheme.Font(13,FontStyle.Bold);
@@ -304,12 +304,14 @@ internal sealed partial class MainForm:Form
             int fullWidth=Math.Max(commandWidths.Sum()+commands.Sum(c=>c.Margin.Horizontal)+bar.Padding.Horizontal+4,fullCardWidth*navCount+nav.Controls.Cast<Control>().Sum(c=>c.Margin.Horizontal)+nav.Padding.Horizontal+4);
             compactLayout=width<fullWidth||height<850;
             heading.Font=compactLayout?compactHeading:normalHeading;headingDetails.Font=compactLayout?compactDescription:normalDescription;version.Font=compactLayout?compactFooter:normalVersion;
-            headingDetails.AutoEllipsis=true;
+            headingDetails.AutoEllipsis=false;
             projectName.Font=compactLayout?compactProject:normalName;projectDetails.Font=compactLayout?compactDescription:normalDetails;
             projectName.AutoEllipsis=true;projectDetails.AutoEllipsis=true;
             status.Font=compactLayout?compactFooter:Font;footerVersion.Font=compactLayout?compactFooterBold:normalFooter;
             hero.Padding=compactLayout?new Padding(14,5,8,5):new Padding(18,12,10,12);
-            shell.RowStyles[0].Height=compactLayout?Math.Max(40,heading.Font.Height+10):Math.Max(58,Math.Max(heading.Font.Height,Math.Max(headingDetails.Font.Height,version.Font.Height))+16);
+            int subtitleWidth=Math.Max(1,width-header.Padding.Horizontal-heading.GetPreferredSize(Size.Empty).Width-heading.Margin.Horizontal-version.GetPreferredSize(Size.Empty).Width-version.Margin.Horizontal);
+            int subtitleHeight=TextRenderer.MeasureText(headingDetails.Text,headingDetails.Font,new Size(subtitleWidth,0),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+            shell.RowStyles[0].Height=Math.Max(compactLayout?40:58,Math.Max(subtitleHeight,Math.Max(heading.Font.Height,version.Font.Height))+(compactLayout?10:16));
             // Logo più piccolo nella modalità compatta; mantiene il bordo destro.
             shell.ColumnStyles[1].Width=logoImage==null?0:compactLayout?Math.Clamp(width/5,120,240):Math.Clamp(width-520,170,LogoWidth+logoRightInset+12);
             logoArea.Visible=logoImage!=null;
@@ -651,11 +653,13 @@ internal sealed class RoundedButton:Button
     public bool CompactToolbar{get;set;}
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool RubricStyle{get;set;}
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool WrapText{get;set;}
     bool hovering;
     protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hovering=true;Invalidate();}
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hovering=false;Invalidate();}
     public RoundedButton(){Cursor=Cursors.Hand;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);UseVisualStyleBackColor=false;}
-    protected override void OnPaint(PaintEventArgs e){if(Width<3||Height<3)return;var g=e.Graphics;g.Clear(Parent?.BackColor??Color.White);g.SmoothingMode=SmoothingMode.AntiAlias;using var path=RoundedGeometry.Path(new Rectangle(0,0,Width-1,Height-1),CardMode?12:8);
+    protected override void OnPaint(PaintEventArgs e){if(Width<3||Height<3)return;var g=e.Graphics;g.Clear(Parent?.BackColor??Color.White);g.SmoothingMode=SmoothingMode.AntiAlias;using var path=RoundedGeometry.Path(new Rectangle(0,0,Width-1,Height-1),Math.Max(4,(int)Math.Round((CardMode?12:8)*DeviceDpi/96f)));
         bool selected=ForeColor==Color.White;
         Color hover=RubricStyle?(selected?UiTheme.RubricDark:UiTheme.RubricSelection):(selected?Color.FromArgb(0,110,140):Color.FromArgb(240,248,251));
         Color fill=!Enabled?Color.FromArgb(237,241,243):hovering?hover:BackColor;
@@ -684,7 +688,11 @@ internal sealed class RoundedButton:Button
             using var small=new Font("Segoe UI",10);TextRenderer.DrawText(g,Subtitle,small,new Rectangle(x,35+Math.Max(25,Font.Height+4)+1,Math.Max(1,Width-2*x),Math.Max(23,small.Height+3)),selected?Color.FromArgb(224,241,246):Color.FromArgb(84,112,128),textFlags);
             if(Focused&&ShowFocusCues){var focus=ClientRectangle;focus.Inflate(-5,-5);ControlPaint.DrawFocusRectangle(g,focus,ForeColor,fill);}return;
         }
-        var flags=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis;var area=ClientRectangle;
-        if(Image!=null){int tw=TextRenderer.MeasureText(Text,Font).Width;int x=Math.Max(8,(Width-Image.Width-6-tw)/2);g.DrawImage(Image,x,(Height-Image.Height)/2,Image.Width,Image.Height);area=new Rectangle(x+Image.Width+6,0,Width-x-Image.Width-12,Height);}
-        TextRenderer.DrawText(g,Text,Font,area,Enabled?ForeColor:Color.FromArgb(135,148,155),flags);if(Focused&&ShowFocusCues){var r=ClientRectangle;r.Inflate(-5,-5);ControlPaint.DrawFocusRectangle(g,r,ForeColor,BackColor);}}
+        var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|(WrapText?TextFormatFlags.WordBreak:TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        flags|=TextAlign==ContentAlignment.MiddleLeft?TextFormatFlags.Left:TextAlign==ContentAlignment.MiddleRight?TextFormatFlags.Right:TextFormatFlags.HorizontalCenter;
+        var area=new Rectangle(Padding.Left,Padding.Top,Math.Max(1,Width-Padding.Horizontal),Math.Max(1,Height-Padding.Vertical));
+        if(Image!=null){int tw=string.IsNullOrEmpty(Text)?0:TextRenderer.MeasureText(Text,Font).Width;int gap=tw==0?0:6;int x=Math.Max(4,(Width-Image.Width-gap-tw)/2);g.DrawImage(Image,x,(Height-Image.Height)/2,Image.Width,Image.Height);area=new Rectangle(x+Image.Width+gap,0,Math.Max(1,Width-x-Image.Width-gap-6),Height);}
+        if(!string.IsNullOrEmpty(Text))TextRenderer.DrawText(g,Text,Font,area,Enabled?ForeColor:Color.FromArgb(135,148,155),flags);
+        if(Focused&&ShowFocusCues){var r=ClientRectangle;r.Inflate(-5,-5);if(r.Width>0&&r.Height>0)ControlPaint.DrawFocusRectangle(g,r,ForeColor,fill);}}
+
 }
