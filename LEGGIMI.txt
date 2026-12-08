@@ -22,3 +22,6 @@ Conservare titoli, numerazione, label precedenti e storico revisioni.
 Le immagini vengono salvate dentro i JSON locali; le anteprime in Dati/Anteprime.
 Non caricare questi file o altri documenti aziendali su GitHub.
 Collaudare prima su una copia completa della cartella portable.
+
+
+FIX 2: anteprima rapida locale, anteprima Word su thread separato, autosalvataggio asincrono, editor rivisto. Il modello Word della Beta 0.9 resta compatibile. Collaudare su una copia completa della cartella portable.

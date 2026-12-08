@@ -52,8 +52,13 @@ Le altre label (incluse revisione e storico) restano esattamente come nella Beta
 
 ### Dati e collaudo
 
-Il contenuto dei tre capitoli è specifico del cantiere, non del catalogo. I file immagini vengono incorporati come PNG nel JSON (Base64) della bozza e di ciascuna revisione; nessun percorso esterno viene memorizzato. Ciò garantisce il recupero autonomo ma può aumentare dimensione e tempi di salvataggio, soprattutto con molte foto. Non caricare JSON, anteprime, immagini o Word aziendali su GitHub. I JSON storici 0.8 restano leggibili; i nuovi capitoli saranno vuoti e vanno compilati prima di generare una nuova revisione. Copia iniziale della bozza `archivio.json.beta08fix3.bak`. Nuovo POS: descrizioni vuote. I Word già emessi restano immutati. Il modello e le schede lavorazione originali non sono versionati, come nella Beta 0.8.
+Il contenuto dei tre capitoli è specifico del cantiere, non del catalogo. I file immagini vengono incorporati come JPEG/PNG nel JSON (Base64) della bozza e di ciascuna revisione; nessun percorso esterno viene memorizzato. Ciò garantisce il recupero autonomo ma può aumentare dimensione e tempi di salvataggio, soprattutto con molte foto. Non caricare JSON, anteprime, immagini o Word aziendali su GitHub. I JSON storici 0.8 restano leggibili; i nuovi capitoli saranno vuoti e vanno compilati prima di generare una nuova revisione. Copia iniziale della bozza `archivio.json.beta08fix3.bak`. Nuovo POS: descrizioni vuote. I Word già emessi restano immutati. Il modello e le schede lavorazione originali non sono versionati, come nella Beta 0.8.
 
 Validazione: testo obbligatorio nei primi due capitoli, modalità subappalto obbligatoria e coerente con imprese dichiarate, blocchi immagine completi; assenza di immagini solo avviso. I controlli 0.8 restano in vigore. Il POS viene generato soltanto a controlli superati. Non costituisce una certificazione del contenuto.
 
 Collaudo iniziale consigliato su copia della chiavetta: 1) aggiornamento modello; 2) anteprima singola con testo giustificato e liste; 3) tre piscine con immagini singole 8/12/16 cm; 4) coppia orizzontale/verticale con didascalie, verificare margini e salto pagina; 5) subappalto nessuno/parziale/totale e conflitto con imprese; 6) generazione POS e verifica indice, nessun segnaposto residuo; 7) chiudere/riprendere la bozza, nuova revisione e recupero della precedente dopo aver spostato le foto originali. Compilazione Windows e automazione Word da verificare: non eseguite nel container. I nuovi test di dati, immagini, validazione e posizionamento label sono inclusi nella pipeline GitHub; non sostituiscono il collaudo COM e grafico.
+
+
+## Beta 0.9 FIX 2 – prestazioni e revisione del codice
+
+Vedere `REVISIONE_FIX2.md` per modifiche, aggiornamento e limiti di collaudo. Il formato dati e le label Word non cambiano.
