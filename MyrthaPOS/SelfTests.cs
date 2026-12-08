@@ -3,6 +3,23 @@ internal static class SelfTests
 {
     public static int Run(){var log=new List<string>();string path=Path.Combine(AppContext.BaseDirectory,"self-test.txt");try{
         void Require(bool ok,string name){if(!ok)throw new InvalidOperationException(name);log.Add("OK - "+name);}
+        // FIX 8: chapter resolution is independent of Word/COM and of cached TOC entries.
+        var chapterNs=System.Xml.Linq.XNamespace.Get("http://schemas.openxmlformats.org/wordprocessingml/2006/main");
+        var chapterStyles=new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement(chapterNs+"styles",
+            new System.Xml.Linq.XElement(chapterNs+"style",new System.Xml.Linq.XAttribute(chapterNs+"type","paragraph"),new System.Xml.Linq.XAttribute(chapterNs+"styleId","Titolo1"),new System.Xml.Linq.XElement(chapterNs+"name",new System.Xml.Linq.XAttribute(chapterNs+"val","heading 1")),new System.Xml.Linq.XElement(chapterNs+"pPr",new System.Xml.Linq.XElement(chapterNs+"outlineLvl",new System.Xml.Linq.XAttribute(chapterNs+"val","0")))),
+            new System.Xml.Linq.XElement(chapterNs+"style",new System.Xml.Linq.XAttribute(chapterNs+"type","paragraph"),new System.Xml.Linq.XAttribute(chapterNs+"styleId","Titolo2"),new System.Xml.Linq.XElement(chapterNs+"pPr",new System.Xml.Linq.XElement(chapterNs+"outlineLvl",new System.Xml.Linq.XAttribute(chapterNs+"val","1"))))));
+        System.Xml.Linq.XElement ChapterPara(string style,params string[] runs)=>new(chapterNs+"p",new System.Xml.Linq.XElement(chapterNs+"pPr",new System.Xml.Linq.XElement(chapterNs+"pStyle",new System.Xml.Linq.XAttribute(chapterNs+"val",style))),runs.Select(t=>new System.Xml.Linq.XElement(chapterNs+"r",new System.Xml.Linq.XElement(chapterNs+"t",t))));
+        System.Xml.Linq.XDocument ChapterDoc(params System.Xml.Linq.XElement[] paragraphs)=>new(new System.Xml.Linq.XElement(chapterNs+"document",new System.Xml.Linq.XElement(chapterNs+"body",paragraphs)));
+        const string workMarker="[[SCHEDE_LAVORAZIONE]]";
+        var chapterDoc=ChapterDoc(ChapterPara("Sommario1","99. Indice obsoleto"),ChapterPara("Titolo1","19. Analisi"),ChapterPara("Titolo1","2","0. Fasi lavorative"),ChapterPara("Titolo2","20.0 Introduzione"),ChapterPara("Normale","Testo"),ChapterPara("Normale",workMarker),ChapterPara("Titolo1","21. Firme"));
+        Require(WordEngine.WorkChapterNumber(chapterDoc,chapterStyles)==20,"Schede: numero capitolo reale 20, ignorando sommario, sottotitoli e capitolo successivo");
+        Require(WordEngine.WorkChapterNumber(ChapterDoc(ChapterPara("Titolo1","27. Capitolo rinominato"),ChapterPara("Normale",workMarker)),chapterStyles)==27,"Schede: capitolo rinumerato e rinominato nel modello");
+        Require(WordEngine.WorkSheetHeading(27,12,"SCHEDA") == "27.12 SCHEDA","Schede: numerazione progressiva dinamica");
+        bool BadChapter(System.Xml.Linq.XDocument d){try{WordEngine.WorkChapterNumber(d,chapterStyles);return false;}catch(InvalidDataException){return true;}}
+        Require(BadChapter(ChapterDoc(ChapterPara("Titolo1","20. Fasi"),ChapterPara("Normale",workMarker),ChapterPara("Normale",workMarker))),"Schede: segnaposto duplicato bloccato");
+        Require(BadChapter(ChapterDoc(ChapterPara("Sommario1","20. Fasi"),ChapterPara("Normale",workMarker))),"Schede: nessun capitolo reale, generazione bloccata");
+        Require(BadChapter(ChapterDoc(ChapterPara("Titolo1","Fasi senza numero"),ChapterPara("Normale",workMarker))),"Schede: titolo senza numero, nessun valore predefinito arbitrario");
+        Require(BadChapter(ChapterDoc(ChapterPara("Titolo1","20.1 Sottocapitolo"),ChapterPara("Normale",workMarker))),"Schede: numero non principale bloccato");
         var old=PosData.Empty();old.DT.Add(new[]{"Arch. Mario Rossi","012345","m@example.com"});old.CC.Add(new[]{"Sig. Luca Bianchi","03456","l@example.com"});old.Workers.Add(new[]{"Mario Rossi","Direttore tecnico di cantiere","1","0"});old.Workers.Add(new[]{"Luca Bianchi","Capocantiere, preposto","1","1"});old.Workers.Add(new[]{"Anna Verdi","Tecnico","0","1"});old.Fields["NOME_DT"]="Arch. Mario Rossi";old.Fields["NOME_CC"]="Sig. Luca Bianchi";
         PersonnelRules.Migrate(old);Require(old.Personnel.Count==3&&old.Workers.Count==3,"Migrazione DT, CC e lavoratori senza duplicati");old.Lookup();Require(old.Get("NOME_DT")=="Mario Rossi"&&old.Get("TEL_DT")=="012345"&&old.Get("EMAIL_CC")=="l@example.com","Lookup recapiti Word con zeri iniziali");
         Require(old.Workers[1][1]==PersonnelRules.Roles[3]&&old.Workers[2][3]=="1","Incarico emergenze indipendente dalla presenza");Require(PersonnelRules.Group(PersonnelRules.Roles[1])=="DT"&&PersonnelRules.Group(PersonnelRules.Roles[3])=="CC","Esclusività dei due gruppi di mansioni");
