@@ -112,7 +112,7 @@ internal static class WordDiagnostics
         Exception root=ex.GetBaseException();string code=$"0x{unchecked((uint)root.HResult):X8}";
         string name=Path.Combine(Path.GetDirectoryName(layout.State)!,"diagnostica_word.txt");
         string message=operation+" non riuscita.\n\n"+ex.Message+"\n\nHRESULT: "+code;
-        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.4 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(name)!);File.WriteAllText(name,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | MyrthaPOS 0.9.5 | "+operation+Environment.NewLine+"HRESULT: "+code+Environment.NewLine+ex.ToString());return message+"\n\nDettaglio tecnico salvato in Dati/diagnostica_word.txt.";}
         catch(Exception){return message+"\n\nImpossibile scrivere il registro di diagnostica sulla cartella Dati.";}
     }
 }

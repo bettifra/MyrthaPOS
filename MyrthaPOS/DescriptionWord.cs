@@ -49,7 +49,30 @@ internal static class DescriptionWord
         }
         string SavePng(DescriptionImage image,double? ratio=null){string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+(ratio==null?image.Extension:".png"));if(ratio==null){File.WriteAllBytes(path,image.Bytes);return path;}using var original=image.Open(); // Riquadri identici, solo margini bianchi: nessun taglio.
             int w=1440,h=(int)Math.Round(w/ratio.Value);using var canvas=new Bitmap(w,h,PixelFormat.Format24bppRgb);using(var g=Graphics.FromImage(canvas)){g.Clear(Color.White);DescriptionEditor.DrawFit(g,original,new Rectangle(0,0,w,h));}canvas.Save(path,ImageFormat.Png);return path;}
-        void AddShape(dynamic range,string path,double width,double height){dynamic shape=doc.InlineShapes.AddPicture(FileName:path,LinkToFile:false,SaveWithDocument:true,Range:range);shape.LockAspectRatio=-1;shape.Width=(float)width;if((double)shape.Height>height)shape.Height=(float)height;}
+        // Fit() and the paired-image canvas already define proportional target sizes in points.
+        // Do not set LockAspectRatio through late-bound COM: some Word installations return E_FAIL.
+        void AddShape(dynamic range,string path,double width,double height)
+        {
+            if(!double.IsFinite(width)||!double.IsFinite(height)||width<=0||height<=0)
+                throw new InvalidDataException("Dimensioni immagine non valide.");
+            string context=operation;
+            const double tolerance=1.0; // Word rounding, in points.
+            operation=context+" / AddPicture (incorporazione nel documento)";
+            dynamic shape=doc.InlineShapes.AddPicture(FileName:path,LinkToFile:false,SaveWithDocument:true,Range:range);
+            operation=context+" / Lettura dimensioni iniziali";
+            double actualWidth=(double)shape.Width,actualHeight=(double)shape.Height;
+            // Works with either native lock state. When Word keeps the ratio itself,
+            // setting Width normally also brings Height to the desired value.
+            if(Math.Abs(actualWidth-width)>tolerance){operation=context+" / Impostazione larghezza";shape.Width=(float)width;}
+            operation=context+" / Lettura altezza dopo ridimensionamento";
+            actualHeight=(double)shape.Height;
+            if(Math.Abs(actualHeight-height)>tolerance){operation=context+" / Impostazione altezza";shape.Height=(float)height;}
+            operation=context+" / Verifica dimensioni finali";
+            actualWidth=(double)shape.Width;actualHeight=(double)shape.Height;
+            if(!double.IsFinite(actualWidth)||!double.IsFinite(actualHeight)||actualWidth<=0||actualHeight<=0||Math.Abs(actualWidth-width)>tolerance||Math.Abs(actualHeight-height)>tolerance)
+                throw new InvalidDataException($"Word non ha rispettato le dimensioni richieste: {actualWidth:F2} x {actualHeight:F2} pt anziché {width:F2} x {height:F2} pt.");
+            operation=context+" / Formattazione paragrafo immagine";
+        }
         double CaptionReserve(string caption,double width){if(string.IsNullOrWhiteSpace(caption))return 20;int charsPerLine=Math.Max(8,(int)(width/5));int lines=caption.Split('\n').Sum(line=>Math.Max(1,(line.Length+charsPerLine-1)/charsPerLine));return 35+lines*13;}
         void Single(DescriptionBlock b){operation="Inserimento immagine singola";var image=b.Images.Single();var source=image.Dimensions();double requested=Math.Min(b.Width*Cm,pageWidth);double maxHeight=pageHeight-CaptionReserve(image.Caption,requested)-12;var fit=DescriptionRules.Fit(source.Width,source.Height,requested,maxHeight);int start=Start();dynamic point=doc.Range(start,start);AddShape(point,SavePng(image),fit.Width,fit.Height);dynamic para=Para(start);CleanParagraph(para);Format(para,1,image.Caption.Length>0);para.ParagraphFormat.SpaceBefore=6;para.ParagraphFormat.SpaceAfter=image.Caption.Length>0?0:12;para.ParagraphFormat.KeepTogether=-1;if(image.Caption.Length>0){operation="Inserimento didascalia immagine singola";int at=Start();dynamic cap=doc.Range(at,at);cap.InsertBefore(image.Caption.Replace("\r\n","\v").Replace('\n','\v').Replace('\r','\v'));int end=(int)Find(doc,token).Paragraphs[1].Range.Start;dynamic text=doc.Range(at,end);CleanParagraph(text);Format(text,1);text.ParagraphFormat.SpaceBefore=4;text.ParagraphFormat.SpaceAfter=12;text.ParagraphFormat.KeepTogether=-1;PlainFont(text,false,true,9);}}
         void Pair(DescriptionBlock b){operation="Preparazione immagini affiancate";double ratio=DescriptionRules.Ratio(b.Ratio);double gap=Cm;double width=Math.Min(7.5*Cm,(pageWidth-gap)/2);double reserve=b.Images.Max(x=>CaptionReserve(x.Caption,width));width=Math.Min(width,(pageHeight-reserve-24)*ratio);if(width<=0)throw new InvalidDataException("Didascalia troppo lunga per le immagini affiancate.");double height=width/ratio;
